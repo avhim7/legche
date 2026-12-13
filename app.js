@@ -1,5 +1,12 @@
 const appVersion=releases[0].version
 
+// WebKit also sends gesture events for a pinch. Leave single touches and clicks alone.
+if(navigator.maxTouchPoints>0){
+ for(const type of ['gesturestart','gesturechange']){
+  document.addEventListener(type,event=>event.preventDefault(),{passive:false})
+ }
+}
+
 // Android can resize the visible area before CSS viewport units settle after a reload.
 function syncHeight(){
  const viewport=window.visualViewport
@@ -535,10 +542,10 @@ function undoReset(i){
  const before=h.starts.at(-2)
  form('Отменить рецидив?',`<p class="habitTitle">${esc(h.name)}</p>
  <p>Уберём рецидив от ${date(last.at)}. Счётчик продолжит попытку №${h.starts.length-1} с ${date(before.at)}.</p>
- ${last.text?'<p class="keep">Комментарий останется в истории.</p>':''}
+ ${last.text?'<label class="eraseCheck"><input id="keepComment" type="checkbox" checked><span>Сохранить комментарий в истории</span></label>':''}
  <button type="button" class="link" data-act="close">Оставить как есть</button>`,'Восстановить попытку',()=>{
    if(last!==h.starts.at(-1))return 'История уже изменилась'
-   if(last.text)h.notes.push({at:last.at,text:last.text})
+   if(last.text&&$('#keepComment').checked)h.notes.push({at:last.at,text:last.text})
    h.starts.pop()
  })
  modal.style.cssText=styles(h.t)
