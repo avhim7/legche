@@ -1,4 +1,17 @@
-const appVersion='1.1.0'
+const appVersion=releases[0].version
+
+// Android can resize the visible area before CSS viewport units settle after a reload.
+function syncHeight(){
+ const viewport=window.visualViewport
+ if(viewport&&Math.abs(viewport.scale-1)>.01)return
+ const height=Math.floor(viewport?.height||window.innerHeight)
+ if(height>0)document.documentElement.style.setProperty('--visible-height',height+'px')
+}
+syncHeight()
+window.visualViewport?.addEventListener('resize',syncHeight)
+window.addEventListener('resize',syncHeight)
+window.addEventListener('pageshow',syncHeight)
+document.addEventListener('visibilitychange',syncHeight)
 const $=s=>document.querySelector(s)
 const main=$('main'),modal=$('dialog')
 const icons={
@@ -425,7 +438,7 @@ function edit(id,existing=false){
  <p class="goalHint">Этапы в днях · ${autoSteps.join(' · ')}</p>
  <div class="fixed"><label for="goal">Цель в днях</label><input type="number" value="${h?.goal||30}" min="1" max="9999" inputmode="numeric" id="goal" required></div>
  ${mayEditStart?timeField('Начало отсчёта'):''}
- ${existing?'<button class="link warn" data-act="remove" type="button">Удалить привычку</button>':''}`,
+ ${existing?'<button class="link" data-act="remove" type="button">Удалить привычку</button>':''}`,
  existing?'Сохранить':'Начать отсчёт',()=>{
   const value=$('#name').value.trim()
   if(!value)return 'Введите название'
@@ -645,6 +658,22 @@ function sheet(title,html){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+function releaseHistory(){
+ function group(title,items,cls=''){
+  if(!items?.length)return ''
+  return `<h4 class="${cls}">${title}</h4><ul>${items.map(item=>'<li>'+esc(item)+'</li>').join('')}</ul>`
+ }
+ const entries=releases.map(({version,date,added,fixed})=>`
+  <article class="releaseEntry">
+   <h3>${esc(version)}${version===appVersion?'<span>Установлена</span>':''}</h3>
+   <small>${esc(date)}</small>
+   ${group('Добавлено',added)}
+   ${group('Исправлено',fixed,'fixes')}
+  </article>`).join('')
+ sheet('История изменений',`<div class="releaseLog">${entries}</div>
+  <button class="action secondary" id="backToData">Назад к настройкам</button>`)
+ $('#backToData').onclick=()=>dataPage()
+}
 function dataPage(status=''){
  let previous=false
  try{previous=!!localStorage.getItem(backupKey)}catch{}
@@ -657,10 +686,15 @@ function dataPage(status=''){
  <input type="file" hidden id="backupFile" accept=".json,application/json">
  ${previous?'<button class="link" id="rollback">Вернуть данные до импорта</button>':''}
  <p class="warn" role="alert" id="readError"></p>
- <div class="installBox"><b>Легче · ${appVersion}</b><p id="netStatus"></p>
+ <div class="installBox"><b>Легче · ${appVersion}</b>
+ <button id="historyLink" class="link">${icon('clock',18)} История изменений</button>
+ <p id="netStatus"></p>
  <p id="installTip"></p>
  <button id="installNow" class="action secondary" hidden>Установить</button>
+ <button id="checkApp" class="link" hidden>Проверить обновления</button>
+ <p id="checkStatus" role="status"></p>
  <button id="refreshApp" class="link" hidden>Установить обновление</button></div></div>`)
+ $('#historyLink').onclick=releaseHistory
  $('#exportData').onclick=exportPage
  $('#importData').onclick=()=>$('#backupFile').click()
  $('#backupFile').onchange=async e=>{
@@ -773,6 +807,36 @@ function guide(){
  <p id="netStatus"></p></div>`)
  installInfo()
 }
+async function checkNow(){
+ const button=$('#checkApp'),status=$('#checkStatus')
+ if(!button||!status||!registration)return
+ if(!navigator.onLine){status.textContent='Для проверки нужен интернет.';return}
+ button.disabled=true
+ status.textContent='Проверяем обновления…'
+ try{
+  if(!registration.installing&&!registration.waiting)await registration.update()
+  const worker=registration.installing
+  if(worker){
+   status.textContent='Загружаем обновление…'
+   await new Promise((resolve,reject)=>{
+    function change(){
+     if(worker.state==='installing')return
+     worker.removeEventListener('statechange',change)
+     if(worker.state==='redundant')reject(new Error('Update unavailable'))
+     else resolve()
+    }
+    worker.addEventListener('statechange',change)
+    change()
+   })
+  }
+  status.textContent=registration.waiting||reloadPending?'Обновление готово.':'Установлена последняя версия.'
+ }catch{
+  status.textContent='Не удалось проверить обновления. Попробуйте позже.'
+ }finally{
+  button.disabled=false
+  checkWaiting()
+ }
+}
 function installInfo(){
  if(!modal.open||!$('#netStatus'))return
  $('#netStatus').textContent=offlineReady?'Готово к работе без интернета.':'Офлайн-режим пока не готов. Откройте приложение при подключении к интернету.'
@@ -791,6 +855,10 @@ function installInfo(){
   refresh.hidden=!registration?.waiting&&!reloadPending
   refresh.disabled=!saved||conflict
   refresh.onclick=applyUpdate
+  const check=$('#checkApp')
+  check.hidden=!registration||!refresh.hidden
+  check.onclick=checkNow
+  if(!refresh.hidden)$('#checkStatus').textContent='Обновление готово.'
  }
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;installInfo()})
@@ -884,6 +952,7 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
   registration=reg
   reg.addEventListener('updatefound',()=>watchInstall(reg.installing))
   watchInstall(reg.installing)
+  installInfo()
   await navigator.serviceWorker.ready
   offlineReady=true
   checkWaiting()
