@@ -156,21 +156,61 @@ function stats(h,now){
  return {elapsed,best:Math.max(best,elapsed),target,ratio:Math.min(1,elapsed/(DAY*target))}
 }
 const key='legche-cats-v2'
+const backupKey=key+'-previous'
+const protectionKey=key+'-protection-request'
+const exportTimeKey=key+'-export-time'
+const autoKey=key+'-auto-key'
 let habits=[],saved=true
-let conflict=false
+let conflict=false,stored=null,legacy=null,previous=null
+const hasPrevious=()=>previous!==null||legacy!==null
 function warn(message){
  const node=$('#warning')
  node.hidden=false;node.textContent=message
 }
+function checkStorage(){
+ if(conflict||localStorage.getItem(key)!==stored||localStorage.getItem(backupKey)!==legacy){
+  conflict=true
+  throw Error('Storage changed')
+ }
+}
+// A single write commits both histories or neither, including when quota runs out.
+// Keep the separate 1.2 backup in place until a successful replacement.
+function commit(items,prior=previous,replaceLegacy=false){
+ checkStorage()
+ // The object also marks a deliberately emptied legacy copy if cleanup is interrupted.
+ const combined=prior!==null||(replaceLegacy&&legacy!==null)
+ const next=JSON.stringify(combined?{habits:items,previous:prior}:items)
+ const changed=next!==stored
+ // Retire the old decryption key before changing the primary record. A crash
+ // between stores must never make the former snapshot eligible for recovery.
+ const oldKey=localStorage.getItem(autoKey)
+ if(changed&&oldKey)localStorage.removeItem(autoKey)
+ try{localStorage.setItem(key,next)}
+ catch(error){
+  if(oldKey&&localStorage.getItem(key)===stored)localStorage.setItem(autoKey,oldKey)
+  throw error
+ }
+ stored=next
+ previous=prior
+ habits=items
+ saved=true
+ $('#warning').hidden=true
+ if(replaceLegacy){
+  try{removeLegacy()}catch{warn('Не удалось удалить старую копию. Проверьте доступ к хранилищу.')}
+ }
+ if(changed)syncAuto()
+}
+const changedMessage='Данные изменились или недоступны. Сохраните копию при необходимости и перезагрузите приложение.'
 function save(){
- if(conflict)return
  try{
-  localStorage.setItem(key,JSON.stringify(habits));saved=true;$('#warning').hidden=true
- }catch{saved=false;warn('Не удалось сохранить изменения. Сохраните копию перед закрытием приложения.')}
+  commit(habits)
+ }catch{saved=false;warn(conflict?changedMessage:'Не удалось сохранить изменения. Сохраните копию перед закрытием приложения.')}
 }
 window.addEventListener('storage',event=>{
- if(event.key!==key&&event.key!==null)return
- if(saved&&!modal.open&&!conflict){location.reload();return}
+ if(event.key!==key&&event.key!==backupKey&&event.key!==null)return
+ // Do not leave erased records in a second tab's open preview.
+ const erased=event.newValue===null&&(event.key!==backupKey||stored===null)
+ if(erased||saved&&!conflict&&(!modal.open||$('#replace'))){location.reload();return}
  conflict=true
  warn('Данные изменились в другой вкладке. Сохраните копию при необходимости и перезагрузите страницу.')
 })
@@ -335,6 +375,7 @@ function form(title,body,submit,callback){
   const err=callback()
   if(err){$('.error').textContent=err;return}
   modal.close();save();render()
+  storageInfo(true)
  }
  modal.showModal();modal.scrollTop=0
 }
@@ -451,7 +492,7 @@ function edit(id,existing=false){
    if(mayEditStart)h.starts[0].at=at
    Object.assign(h,data)
   }else{
-   habits.unshift({...data,id,starts:[{at}],notes:[]})
+   habits.unshift({...data,id,uid:crypto.randomUUID(),starts:[{at}],notes:[]})
    current=0;returnTo='home';page='detail';main.scrollTop=0;q='';category=0
   }
  })
@@ -555,17 +596,17 @@ document.addEventListener('click',e=>{
  const {act,id}=b.dataset
  if(act in tabs){render(act);return}
  switch(act){
-  case 'data':dataPage();break
+  case 'data':dataPage('',true);break
   case 'new':edit();break
   case 'awards':render('star');break
   case 'collection':current=+id;collection();break
   case 'pick':{
    const i=habits.findIndex(h=>h.id===+id)
    if(i<0)edit(+id)
-   else{current=i;returnTo=page;render('detail')}
+   else{current=i;returnTo=page;render('detail');storageInfo(true)}
    break
   }
-  case 'open':current=+id;returnTo=page;render('detail');break
+  case 'open':current=+id;returnTo=page;render('detail');storageInfo(true);break
   case 'back':render(returnTo);break
   case 'filter':category=+id;$('.scroller .active').classList.remove('active');b.classList.add('active');tiles();break
   case 'close':modal.close();break
@@ -575,15 +616,10 @@ document.addEventListener('click',e=>{
   case 'pet':delight(b,'Мур-р-р!');break
   case 'reset':journal(true);break
   case 'note':journal(false);break
-  case 'remove':
-   modal.close()
-   form('Удалить привычку?','<p>Вместе с ней исчезнут попытки, награды и комментарии. Отменить это действие нельзя.</p>','Удалить',()=>{
-    habits.splice(current,1);current=0;page=habits.length?'home':'catalog';main.scrollTop=0
-   })
+  case 'remove':removeHabit();break
  }
 })
 // Portable backups. Only allow data fields used by the tracker.
-const backupKey=key+'-previous'
 const format='legche'
 function cleanHabits(items){
  const check=ok=>{if(!ok)throw Error('invalid backup')}
@@ -591,12 +627,16 @@ function cleanHabits(items){
  const stamp=t=>number(t,Date.now()+300000)
  const text=(v,max)=>typeof v==='string'&&v.length<=max
  check(Array.isArray(items)&&items.length<=5000)
- const names=new Set(),ids=new Set()
+ const names=new Set(),ids=new Set(),uids=new Set()
  return items.map(h=>{
   check(h&&text(h.name,46)&&h.name.trim()&&!names.has(h.name.toLowerCase()))
   names.add(h.name.toLowerCase())
   check(h.id==null||(number(h.id,catalog.length-1)&&!ids.has(h.id)))
   if(h.id!=null)ids.add(h.id)
+  if(h.uid!==undefined){
+   check(text(h.uid,36)&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(h.uid)&&!uids.has(h.uid))
+   uids.add(h.uid)
+  }
   check(typeof h.k==='string'&&Object.hasOwn(props,h.k)&&number(h.t,themes.length-1)&&number(h.breed,1000))
   check(number(h.goal,9999)&&h.goal>0&&(h.auto===undefined||typeof h.auto==='boolean'))
   check(text(h.petName??'',22)&&number(h.unlocked??0,levels.length-1))
@@ -613,7 +653,7 @@ function cleanHabits(items){
    check(stamp(n.at)&&text(n.text,600))
    return {at:n.at,text:n.text}
   })
-  return {id:h.id??undefined,name:h.name,petName:h.petName??'',breed:h.breed,k:h.k,t:h.t,
+  return {id:h.id??undefined,uid:h.uid,name:h.name,petName:h.petName??'',breed:h.breed,k:h.k,t:h.t,
     auto:!!h.auto,goal:h.goal,unlocked:h.unlocked??0,starts,notes}
  })
 }
@@ -625,6 +665,127 @@ function toBase64(buf){
  return btoa(s)
 }
 const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+// One encrypted snapshot of the active list only. No archive or per-habit keys.
+// The key is local too: encryption prevents reuse of retired snapshots, not
+// access by someone who can already open the app.
+let autoStatus='',autoJob=0
+function autoMessage(text){
+ autoStatus=text
+ if($('#autoStatus'))$('#autoStatus').textContent=text
+}
+function autoRecord(change){
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('legche-auto',1)
+  open.onupgradeneeded=()=>open.result.createObjectStore('snapshot')
+  open.onerror=()=>reject(open.error)
+  open.onblocked=()=>reject(Error('Storage blocked'))
+  open.onsuccess=()=>{
+   const db=open.result
+   try{
+    const tx=db.transaction('snapshot',change?'readwrite':'readonly')
+    const store=tx.objectStore('snapshot')
+    let result
+    tx.oncomplete=()=>resolve(result)
+    tx.onabort=()=>reject(tx.error||Error('Snapshot verification failed'))
+    const abort=()=>{
+     try{tx.abort()}catch(error){reject(error)}
+    }
+    if(!change){
+     store.get('current').onsuccess=e=>{result=e.target.result}
+     return
+    }
+    store.count().onsuccess=e=>{
+     // Recheck inside the serialized transaction, after any other tab's write.
+     try{
+      if(!change.current())return
+      const record=change.record
+      // Clear and replace in one transaction, then check both count and contents.
+      if(e.target.result)store.clear()
+      if(record)store.put(record,'current')
+      store.count().onsuccess=count=>{
+       if(count.target.result!==(record?1:0))abort()
+      }
+      store.get('current').onsuccess=read=>{
+       result=read.target.result
+       if(record?result?.data!==record.data||result.iv!==record.iv:result!==undefined)abort()
+      }
+     }catch{abort()}
+    }
+   }catch(error){reject(error)}
+   finally{db.close()}
+  }
+ })
+}
+async function readAuto(secret,record){
+ if(!record||!secret)throw Error('No matching snapshot')
+ const k=await crypto.subtle.importKey('raw',fromBase64(secret),'AES-GCM',false,['decrypt'])
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64(record.iv)},k,fromBase64(record.data))
+ const snapshot=JSON.parse(new TextDecoder().decode(bytes))
+ if(snapshot.version!==1||!Number.isSafeInteger(snapshot.created)||!snapshot.items?.length)throw Error('Invalid snapshot')
+ return {items:cleanHabits(snapshot.items),created:snapshot.created}
+}
+async function syncAuto(){
+ const job=++autoJob,source=stored
+ let secret=null
+ const current=()=>job===autoJob&&localStorage.getItem(key)===source&&localStorage.getItem(autoKey)===secret
+ autoMessage('Проверяем автокопию…')
+ try{
+  if(localStorage.getItem(key)!==source)return
+  secret=localStorage.getItem(autoKey)
+  if(!habits.length){
+   localStorage.removeItem(autoKey)
+   secret=null
+   await autoRecord({current})
+   if(!current())return
+   autoMessage('')
+   return true
+  }
+  const items=cleanHabits(habits)
+  if(secret){
+   const record=await autoRecord()
+   if(!current())return
+   let existing
+   try{existing=await readAuto(secret,record)}catch{}
+   if(!current())return
+   if(existing&&JSON.stringify(existing.items)===JSON.stringify(items)){
+    autoMessage('Автокопия обновлена '+date(existing.created))
+    return
+   }
+   localStorage.removeItem(autoKey)
+   secret=null
+  }
+  const raw=crypto.getRandomValues(new Uint8Array(32))
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const created=Date.now()
+  const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt'])
+  const body=JSON.stringify({version:1,created,items})
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,utf8.encode(body))
+  const record={iv:toBase64(iv),data:toBase64(data)}
+  const token=toBase64(raw)
+  const verified=await readAuto(token,record)
+  if(JSON.stringify(verified.items)!==JSON.stringify(items))throw Error('Invalid snapshot')
+  if(!current())return
+  localStorage.setItem(autoKey,token)
+  secret=token
+  await autoRecord({current,record})
+  if(current())autoMessage('Автокопия обновлена '+date(created))
+ }catch{
+  if(job!==autoJob)return
+  // On quota failure also try a deletion-only transaction. Never accept the
+  // old snapshot as a fallback for a newer list.
+  try{
+   if(current()){
+    localStorage.removeItem(autoKey)
+    secret=null
+    await autoRecord({current})
+   }
+  }catch{}
+  if(job!==autoJob)return
+  autoMessage('Автокопия недоступна. Повторим при следующем запуске.')
+  if(saved&&!conflict)warn('Не удалось подтвердить обновление или удаление автокопии. Проверьте хранилище браузера.')
+  return false
+ }
+}
 async function vaultKey(password,salt){
  const material=await crypto.subtle.importKey('raw',utf8.encode(password),'PBKDF2',false,['deriveKey'])
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},material,
@@ -658,6 +819,97 @@ function sheet(title,html){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+function sameHabit(h,other){
+ if(h.uid||other.uid)return h.uid===other.uid
+ // Old copies have no unique ID. A catalog index or a name alone can be reused.
+ return h.starts[0].at===other.starts[0].at&&h.id===other.id&&
+  (h.id!=null||h.name.toLowerCase()===other.name.toLowerCase())
+}
+function removeHabit(){
+ const h=habits[current]
+ let copy=null,index=-1,option=''
+ if(hasPrevious()){
+  try{
+   copy=previous??JSON.parse(legacy)
+   const checked=cleanHabits(copy)
+   index=checked.findIndex(item=>sameHabit(h,item))
+   if(index>=0){
+    const match=checked[index]
+    option=`<label class="eraseCheck"><input type="checkbox" id="deleteFromCopy">
+     <span>Удалить также из предыдущей версии данных
+     <small>«${esc(match.name)}» · ${date(match.starts[0].at)}</small>
+     <small>${copy.length===1?'Это последняя привычка в предыдущей версии. Эта версия будет удалена.':'Остальные привычки сохранятся.'}</small></span></label>`
+   }else if(checked.length)option='<p>В предыдущей версии данных совпадений нет. Она останется без изменений.</p>'
+  }catch{option='<p class="warn">Не удалось проверить предыдущую версию данных. Она останется без изменений.</p>'}
+ }
+ sheet('Удалить привычку?',`<div class="dataPanel">
+ <p class="habitTitle">${esc(h.name)}</p>
+ <p>Привычка, её попытки, награды и комментарии исчезнут из текущей истории и автокопии.</p>
+ ${option}
+ <p>Сохранённые файлы останутся без изменений.</p>
+ <p class="warn" role="alert" id="deleteError"></p>
+ <button class="action" id="deleteHabit">Удалить привычку</button>
+ <button class="action secondary" data-act="close">Отмена</button></div>`)
+ modal.style.cssText=styles(h.t)
+ const check=$('#deleteFromCopy')
+ if(check)check.onchange=()=>$('#deleteHabit').textContent=check.checked?'Удалить из обеих версий':'Удалить привычку'
+ $('#deleteHabit').onclick=()=>{
+  const remaining=habits.filter(item=>item!==h)
+  try{
+   if(check?.checked){
+    const prior=copy.filter((_,i)=>i!==index)
+    commit(remaining,prior.length?prior:null,true)
+   }else commit(remaining)
+  }catch{$('#deleteError').textContent=conflict?changedMessage:'Не удалось сохранить удаление. Проверьте свободное место. Данные не изменены.';return}
+  current=0;main.scrollTop=0
+  modal.close()
+  render(habits.length?'home':'catalog')
+ }
+}
+function removeLegacy(){
+ if(legacy===null)return
+ localStorage.removeItem(backupKey)
+ legacy=null
+}
+function confirmErase(all){
+ const label=all?'Удалить все данные':'Удалить предыдущую версию данных'
+ sheet(label+'?',`<div class="dataPanel">
+ <p>${all?'В этом браузере исчезнут все привычки, попытки, награды, комментарии, автокопия и предыдущая версия данных.':'Отменить последнее восстановление больше не получится. Текущие привычки и комментарии сохранятся.'}</p>
+ <p>Файлы копий и данные на других устройствах останутся без изменений.</p>
+ <p class="warn">Отменить удаление нельзя.</p>
+ ${all?'<label class="eraseCheck"><input type="checkbox" id="agreeErase">Удалить всю историю «Легче» в этом браузере</label>':''}
+ <p id="eraseError" role="alert" class="warn"></p>
+ <button class="action secondary" id="cancelErase">Отмена</button>
+ <button class="action" id="confirmErase" ${all?'disabled':''}>${label}</button></div>`)
+ $('#cancelErase').onclick=()=>dataPage()
+ if(all)$('#agreeErase').onchange=e=>$('#confirmErase').disabled=!e.target.checked
+ $('#confirmErase').onclick=async()=>{
+  try{
+   checkStorage()
+   if(all){
+    removeLegacy()
+    localStorage.removeItem(protectionKey)
+    localStorage.removeItem(exportTimeKey)
+    localStorage.removeItem(autoKey)
+    localStorage.removeItem(key)
+    stored=previous=null
+    habits=[];current=category=0;q='';returnTo='home'
+    saved=true;$('#warning').hidden=true
+    render('catalog')
+    const cleared=syncAuto()
+    dataPage('Проверяем удаление автокопии…')
+    const message=$('.dataMsg')
+    const done=await cleared
+    if(message.isConnected)message.textContent=done?'Все данные «Легче» в этом браузере удалены.':'История удалена. Очистку автокопии подтвердить не удалось.'
+    return
+   }else{
+    removeLegacy()
+    if(previous!==null)commit(habits,null)
+   }
+  }catch{$('#eraseError').textContent=conflict?changedMessage:'Не удалось завершить удаление. Проверьте доступ к хранилищу.';return}
+  dataPage('Предыдущая версия данных удалена.')
+ }
+}
 function releaseHistory(){
  function group(title,items,cls=''){
   if(!items?.length)return ''
@@ -674,17 +926,66 @@ function releaseHistory(){
   <button class="action secondary" id="backToData">Назад к настройкам</button>`)
  $('#backToData').onclick=()=>dataPage()
 }
-function dataPage(status=''){
- let previous=false
- try{previous=!!localStorage.getItem(backupKey)}catch{}
+// Ask only on user interaction with saved records. Never delay a write for permission.
+let protectionTask=null
+async function checkProtection(request,installed){
+ const storage=navigator.storage
+ if(!storage?.persisted)return 'unsupported'
+ if(await storage.persisted())return 'active'
+ if(!storage.persist)return 'unsupported'
+ if(request&&saved&&!conflict&&(habits.length||hasPrevious())){
+  const now=Date.now()
+  let last
+  try{last=JSON.parse(localStorage.getItem(protectionKey))}catch{}
+  // Installation can change the browser's decision even after a recent tab denial.
+  if(!last?.at||last.at>now||now-last.at>=7*DAY||(installed&&!last.installed)){
+   try{localStorage.setItem(protectionKey,JSON.stringify({at:now,installed}))}catch{}
+   await storage.persist()
+   if(await storage.persisted())return 'active'
+  }
+ }
+ return 'normal'
+}
+async function storageInfo(request=false,installed=appMode()){
+ const node=$('#protection')
+ if(!node&&!request)return
+ if(!protectionTask){
+  protectionTask=checkProtection(request,installed).catch(()=>'unknown').finally(()=>{protectionTask=null})
+ }
+ const state=await protectionTask
+ if(!node?.isConnected)return
+ const labels={
+  active:'Защита от автоматической очистки включена',
+  normal:'Защита от автоматической очистки не включена',
+  unsupported:'Браузер не поддерживает проверку защиты',
+  unknown:'Не удалось проверить защиту хранилища'
+ }
+ node.dataset.state=state
+ node.textContent=labels[state]
+}
+function refreshStorageInfo(){
+ if(!document.hidden&&modal.open&&$('#protection'))storageInfo()
+}
+document.addEventListener('visibilitychange',refreshStorageInfo)
+window.addEventListener('pageshow',refreshStorageInfo)
+function dataPage(status='',request=false){
+ const rollbackAvailable=hasPrevious()
+ let prepared=0
+ try{prepared=Number(localStorage.getItem(exportTimeKey))}catch{}
  sheet('Данные и установка',`<div class="dataPanel"><p class="dataMsg" role="status">${status}</p>
  <b>На этом устройстве</b>
  <p>${summary(habits)}</p>
- <p>Данные хранятся в этом браузере. Перед сменой телефона или очисткой данных сохраните копию в «Файлы».</p>
- <button class="action" id="exportData">Сохранить копию</button>
- <button class="secondary action" id="importData">Восстановить из файла</button>
+ <div class="storageInfo">
+ <b>Сохранность данных</b>
+ <p id="protection" role="status">Проверяем защиту хранилища…</p>
+ <small id="autoStatus" role="status">${esc(autoStatus)}</small>
+ <small>При ручной очистке данных сайта история и автокопия удалятся.</small>
+ ${prepared>0&&prepared<=Date.now()?`<small>Последний файл подготовлен ${date(prepared)}. Приложение не проверяет, сохранён ли он.</small>`:''}
+ </div>
+ <button class="action" id="exportData">Создать резервную копию</button>
+ <button class="secondary action" id="importData">Восстановить из резервной копии</button>
  <input type="file" hidden id="backupFile" accept=".json,application/json">
- ${previous?'<button class="link" id="rollback">Вернуть данные до импорта</button>':''}
+ ${rollbackAvailable?'<button class="link" id="rollback">Отменить последнее восстановление</button>':''}
  <p class="warn" role="alert" id="readError"></p>
  <div class="installBox"><b>Легче · ${appVersion}</b>
  <button id="historyLink" class="link">${icon('clock',18)} История изменений</button>
@@ -693,7 +994,13 @@ function dataPage(status=''){
  <button id="installNow" class="action secondary" hidden>Установить</button>
  <button id="checkApp" class="link" hidden>Проверить обновления</button>
  <p id="checkStatus" role="status"></p>
- <button id="refreshApp" class="link" hidden>Установить обновление</button></div></div>`)
+ <button id="refreshApp" class="link" hidden>Установить обновление</button></div>
+ ${habits.length||rollbackAvailable||prepared?`<div class="installBox"><b>Удаление данных</b>
+ ${rollbackAvailable?'<button class="link warn" id="erasePrevious">Удалить предыдущую версию данных</button>':''}
+ <button class="link warn" id="eraseAll">Удалить все данные</button></div>`:''}</div>`)
+ storageInfo(request)
+ if($('#eraseAll'))$('#eraseAll').onclick=()=>confirmErase(true)
+ if(rollbackAvailable)$('#erasePrevious').onclick=()=>confirmErase(false)
  $('#historyLink').onclick=releaseHistory
  $('#exportData').onclick=exportPage
  $('#importData').onclick=()=>$('#backupFile').click()
@@ -709,14 +1016,14 @@ function dataPage(status=''){
    else preview(await unpack(obj))
   }catch{if($('#readError'))$('#readError').textContent='Не удалось прочитать копию «Легче». Проверьте файл и версию. Данные не изменены.'}
  }
- if(previous)$('#rollback').onclick=()=>{
-  try{preview({items:cleanHabits(JSON.parse(localStorage.getItem(backupKey)))},true)}
-  catch{$('#readError').textContent='Сохранённая копия недоступна.'}
+ if(rollbackAvailable)$('#rollback').onclick=()=>{
+  try{preview({items:cleanHabits(previous??JSON.parse(legacy))},true)}
+  catch{$('#readError').textContent='Предыдущая версия данных недоступна.'}
  }
  installInfo()
 }
 function exportPage(){
- sheet('Сохранить копию',`<div class="dataPanel">
+ sheet('Создать резервную копию',`<div class="dataPanel">
  <p>В файл попадут все привычки, имена котиков, цели, даты, попытки, награды и комментарии.</p>
  <label for="secret">Пароль для копии · по желанию</label>
  <input id="secret" type="password" autocomplete="new-password" placeholder="От 8 символов">
@@ -739,6 +1046,7 @@ function exportPage(){
    const file=new File([data], 'legche-'+localInput(Date.now()).replace(':','-')+'.json',{type:'application/json'})
    const share=!!navigator.canShare?.({files:[file]})
    const url=URL.createObjectURL(file)
+   try{localStorage.setItem(exportTimeKey,String(file.lastModified))}catch{}
    sheet('Файл готов',`<div class="dataPanel"><p>${file.name}</p><p>${secret.value?'Копия защищена паролем.':'Копия без пароля.'} Сохраните её отдельно от приложения.</p>
     ${share?'<button class="action" id="shareFile">Поделиться или сохранить в «Файлы»</button>':''}
     <a class="action ${share?'secondary':''}" download="${file.name}" href="${url}">Скачать файл</a>
@@ -766,23 +1074,21 @@ function unlockPage(obj){
 }
 function preview({items,created},rollback=false){
  const old=JSON.stringify(habits)
- sheet(rollback?'Вернуть данные?':'Проверка копии',`<div class="dataPanel">
- <b>${created?'Копия от '+date(created):'До последнего импорта'}</b>
+ sheet(rollback?'Отменить последнее восстановление?':'Проверка резервной копии',`<div class="dataPanel">
+ <b>${created?'Копия от '+date(created):'Предыдущая версия данных'}</b>
  <p>${summary(items)}</p><p>${items.slice(0,4).map(h=>esc(h.name)).join(' · ')}${items.length>4?' …':''}</p>
  <b>Сейчас на устройстве</b><p>${summary(habits)}</p>
- <p>Импорт заменит все текущие данные. Их можно будет вернуть до следующего импорта.</p>
+ <p>${rollback?'Текущая и предыдущая версии данных поменяются местами.':'Данные из файла заменят всю историю. Приложение сохранит текущие данные как предыдущую версию.'+(hasPrevious()?' Это заменит прежнюю версию для возврата.':'')}</p>
  <p role="alert" class="warn" id="replaceError"></p>
- <button class="action" id="replace">Заменить данные</button>
- <button class="action secondary" data-act="close">Отмена</button></div>`)
+ <button class="action" id="replace">${rollback?'Вернуть предыдущую версию':'Заменить данные'}</button>
+ <button class="action secondary" data-act="close">${rollback?'Оставить как есть':'Отмена'}</button></div>`)
  $('#replace').onclick=()=>{
-  if(JSON.stringify(habits)!==old||conflict){$('#replaceError').textContent='Данные изменились. Откройте копию заново.';return}
-  try{
-   localStorage.setItem(backupKey,old)
-   localStorage.setItem(key,JSON.stringify(items))
-  }catch{$('#replaceError').textContent='Не хватает места для безопасного импорта. Текущие данные не заменены.';return}
-  habits=items;saved=true;current=0;category=0;q='';returnTo='home'
+  if(JSON.stringify(habits)!==old||conflict){$('#replaceError').textContent='Данные изменились. Откройте окно заново.';return}
+  try{commit(items,JSON.parse(old),true)}
+  catch{$('#replaceError').textContent=conflict?changedMessage:'Не удалось сохранить обе версии. Проверьте свободное место. Данные не изменены.';return}
+  current=0;category=0;q='';returnTo='home'
   render(habits.length?'home':'catalog')
-  dataPage('Данные восстановлены.')
+  dataPage(rollback?'Возвращена предыдущая версия данных.':'Данные восстановлены.',true)
  }
 }
 
@@ -862,7 +1168,7 @@ function installInfo(){
  }
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;installInfo()})
-window.addEventListener('appinstalled',()=>{installEvent=null;installInfo()})
+window.addEventListener('appinstalled',()=>{installEvent=null;installInfo();storageInfo(true,true)})
 window.addEventListener('hashchange',guide)
 
 const updateCard=$('#updateCard')
@@ -971,14 +1277,47 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
  }).catch(()=>installInfo())
 }
 
-try{
- const stored=localStorage.getItem(key)
- if(stored)habits=cleanHabits(JSON.parse(stored))
-}catch{
- saved=false;conflict=true
- warn('Хранилище недоступно или повреждено. Изменения не будут сохранены. Проверьте настройки браузера.')
+async function loadTracker(){
+ stored=localStorage.getItem(key)
+ legacy=localStorage.getItem(backupKey)
+ if(stored!==null){
+  let data
+  try{
+   data=JSON.parse(stored)
+   if(Array.isArray(data))habits=cleanHabits(data)
+   else{
+    if(data.previous!==null&&!Array.isArray(data.previous))throw Error('Invalid history')
+    habits=cleanHabits(data.habits)
+    previous=data.previous
+    // A previous session may have closed just after the combined write.
+    try{removeLegacy()}catch{warn('Не удалось удалить старую копию. Проверьте доступ к хранилищу.')}
+   }
+  }catch{
+   // Only a damaged primary is recoverable. An absent or empty list is intentional.
+   const secret=localStorage.getItem(autoKey)
+   if(!secret)throw Error('No recovery key')
+   const recovered=await readAuto(secret,await autoRecord())
+   checkStorage()
+   if(localStorage.getItem(autoKey)!==secret)throw Error('Snapshot changed')
+   const prior=Array.isArray(data?.previous)?data.previous:null
+   const repaired=JSON.stringify(prior?{habits:recovered.items,previous:prior}:recovered.items)
+   localStorage.setItem(key,repaired)
+   stored=repaired;habits=recovered.items;previous=prior
+   warn('Текущая история восстановлена из автокопии от '+date(recovered.created)+'.')
+  }
+ }
 }
-render(habits.length?'home':'catalog')
-guide()
-document.addEventListener('visibilitychange',tick)
-window.addEventListener('pageshow',tick)
+async function startTracker(){
+ try{
+  await loadTracker()
+  syncAuto()
+ }catch{
+  saved=false;conflict=true
+  warn('Хранилище недоступно или повреждено. Изменения не будут сохранены. Проверьте настройки браузера.')
+ }
+ render(habits.length?'home':'catalog')
+ guide()
+ document.addEventListener('visibilitychange',tick)
+ window.addEventListener('pageshow',tick)
+}
+startTracker()

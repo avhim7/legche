@@ -215,6 +215,18 @@ dialog:has(.modes) .action{margin-top:12px}
 .dataPanel a{text-decoration:none;font-weight:600;text-align:center}
 .dataPanel .action{font-size:15px;margin-top:12px}
 .dataPanel .dataMsg{color:#8addc4}
+.storageInfo{margin:14px 0 4px;padding:13px 14px;border-radius:16px;background:#ffffff09;font-size:14px}
+.storageInfo #protection{margin:6px 0;color:var(--dim)}
+.storageInfo #protection[data-state=active]{color:#8addc4}
+.storageInfo small{display:block;margin-top:6px;color:var(--dim);font-size:13px;line-height:1.4}
+.storageInfo small:empty{display:none}
+.dataPanel .action.secondary{background:transparent;color:var(--fg)}
+.eraseCheck{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:#ffffff0a}
+.eraseCheck input{appearance:auto;flex:none;width:22px;height:22px;padding:0;accent-color:var(--a)}
+.eraseCheck span{min-width:0;overflow-wrap:anywhere}
+.eraseCheck small{display:block;margin-top:5px;font-size:13px;font-weight:400;color:var(--dim)}
+#confirmErase{background:#ffa898}
+#confirmErase:disabled{opacity:.4}
 .installBox{border-top:1px solid var(--line);padding-top:15px;margin-top:19px}
 .dataBtn{width:40px;height:40px;color:var(--dim)}
 #warning{max-height:20%;overflow:auto;padding:12px 20px;background:#573537;color:#fff1ed;font-size:14px}
