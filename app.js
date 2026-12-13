@@ -1,0 +1,794 @@
+const $=s=>document.querySelector(s)
+const main=$('main'),modal=$('dialog')
+const icons={
+data:'M3 7h18M3 17h18M8 4v6m8 4v6',
+lock:'M5 10h14v11H5ZM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
+calendar:'M3 5h18v16H3ZM8 3v4m8-4v4M3 10h18m-13 5h.2m4 0h.2m4 0h.2',
+plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6 6 18',search:'M17 17l4 4 M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
+check:'M5 12l5 5L20 7',home:'M3 11 12 3l9 8v8a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z',
+catalog:'M3 4q0-1 1-1h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1ZM14 4q0-1 1-1h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1ZM3 15q0-1 1-1h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1ZM17.5 14v7M14 17.5h7',
+clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+reset:'M3 5v6h6M3.3 11a9 9 0 1 1 2.8 8',
+star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
+more:'M4 12h.1m7.9 0h.1m7.9 0h.1',
+note:'M3 3h18v13H9l-6 5ZM8 8h8m-8 4h5',
+target:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0'
+}
+const icon=(id,size=22)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${id==='more'?4:1.9}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`
+const paw='<svg width="30" height="30" viewBox="0 0 32 32" fill="#ffd18a" style="transform:rotate(-17deg)"><ellipse cx="5" cy="13" rx="3.3" ry="4.4"/><ellipse cx="12" cy="7" rx="3.3" ry="4.5"/><ellipse cx="21" cy="7" rx="3.3" ry="4.5"/><ellipse cx="28" cy="14" rx="3.2" ry="4.3"/><path d="M6 23q10-20 20 0c4 10-6 6-10 6S2 33 6 23"/></svg>'
+const themes=[['#ffd277','#58422e'],['#ff9fb0','#563344'],['#8addc4','#294844'],['#9dcfff','#32445b'],['#ffae7a','#553932'],['#c7b4ff','#423858'],['#c4e489','#404a30'],['#ff9586','#59363a']]
+const props={
+chips:'<path fill="#ff7748" d="M52 99l-3-11 8 2 7-3 8 3 9-3 8 3 8-3 7 3 7-2-3 11-3 29 4 7H51l4-7Z"/><path d="M54 96h52m-52 33h52" stroke="#ffbf61"/><ellipse cx="80" cy="112" rx="19" ry="13" fill="#fff2ba"/><path d="M77 108q1-10 13-3t-5 14" fill="#ffa927"/><path d="M66 113q9-14 18 0-6 13-18 0Z" fill="#ffcf54"/>',
+candy:'<g transform="rotate(-12 80 112)"><path fill="#fa8092" d="m66 105-19-9 2 10-4 7 5 6-2 8 18-9m27-13 19-9-2 10 4 7-5 6 2 8-18-9"/><circle cx="80" cy="111" r="20" fill="#ff8298"/><path d="M62 108q14-3 19-16m-15 31q19-6 27-25m-12 32q12-6 17-16" fill="none" stroke="#fff2dc" stroke-width="7"/></g>',
+phone:'<g transform="rotate(10 80 110)"><rect x="61" y="82" width="38" height="54" rx="7" fill="#8b99f8"/><circle cx="69" cy="90" r="3" fill="#fff"/><path d="M80 120q-17-12-7-16 5-2 7 3 6-8 11-1 3 6-11 14Z" fill="#ffb5c5"/></g>',
+cup:'<path d="M95 99c27-5 25 28-4 23" fill="none" stroke="#ffbd71" stroke-width="7"/><path fill="#ffb565" d="M55 98h48q0 36-23 36t-25-36Z"/><ellipse cx="79" cy="98" rx="24" ry="6" fill="#fff6df"/><ellipse cx="79" cy="99" rx="18" ry="4" fill="#8a513f" stroke="none"/><path fill="none" stroke="#fff1dc" d="M73 89q-6-4 0-9m12 9q-6-4 0-9"/>',
+moon:'<path fill="#ffd467" d="M88 86c-43-9-43 54-2 48q17-2 20-22-30 12-18-26Z"/><path fill="#fff9c8" d="m102 84 4 8 8 3-8 3-4 8-4-8-8-3 8-3Z"/>',
+bag:'<path fill="#75d4b4" d="M57 98h46l5 35H52Z"/><path fill="none" d="M68 102q1-33 23-14l2 14"/><path d="M80 125q-18-12-8-16 5-2 8 3 6-8 11-1 3 6-11 14Z" fill="#fff6dc"/>',
+glass:'<path fill="#ffe7ef" d="M63 84h34q6 29-17 32-23-3-17-32ZM80 116v15m-13 1h26"/><path fill="#d34e70" d="M63 97q9-5 17 0t17 0q-1 18-17 18t-17-18Z"/>',
+drink:'<path d="M77 103 91 82h12" fill="none" stroke="#fff4d5" stroke-width="5"/><path d="M60 96h40l-6 38H66Z" fill="#ff8f97"/><path d="M59 94h42v7H59Z" fill="#fff3d4"/><circle cx="80" cy="117" r="8" fill="#ffe17e"/>',
+clock:'<circle cx="80" cy="111" r="24" fill="#fe9178"/><circle cx="80" cy="111" r="18" fill="#fff7d5"/><path d="M80 99v12l9 5" fill="none"/>',
+game:'<path fill="#aa9aff" d="M51 103Q56 89 72 97h17q16-8 20 6l6 20q-1 16-20 0H65q-19 16-20 0Z"/><path d="M59 110h13m-6-6v12"/><circle cx="90" cy="113" r="4" fill="#ffcc55"/><circle cx="99" cy="106" r="4" fill="#ff92b0"/>',
+heart:'<path d="M80 135q-42-29-21-42 14-8 21 4 15-17 26-2 10 15-26 40Z" fill="#fa7b90"/><path d="M63 102q1-5 6-5" stroke="#fff6e1"/>',
+smoke:'<circle cx="80" cy="111" r="24" fill="#fff1df" stroke="#f7776a" stroke-width="5"/><path d="M65 109h30v6H65Z" fill="#d7af88"/><path stroke="#ef675c" stroke-width="5" d="M65 95l30 32"/>'
+}
+const breeds=[
+ ['#ffb35e','#d5773e','#fff1d6'],['#ffefd8','#bd7a51','#fff7ed'],['#adaec9','#737995','#fff3dd'],['#fff1df','#eb9b51','#fff9e9'],['#ca9472','#915943','#fff0dc'],['#838098','#514c64','#f8e6ce']
+]
+const neutral={
+ heart:'Сердечко',bloom:'Цветок',spark:'Звезда',yarn:'Клубок',clover:'Клевер',cloud:'Облачко',gem:'Кристалл',gift:'Подарок'
+}
+const themed={chips:'Чипсы',candy:'Конфета',phone:'Телефон',cup:'Кофе',moon:'Луна',bag:'Покупки',glass:'Бокал',drink:'Напиток',clock:'Часы',game:'Игра',smoke:'Без сигарет'}
+const swatches=['Мёд','Сакура','Мята','Небо','Персик','Сирень','Лайм','Коралл']
+const levels=[0,3,7,14,30,100]
+const titles=['Котёнок','Мурлыка','Бантик','Медаль','Корона','Праздник']
+const accessories=[
+ '',
+ '<g fill="#ff879f" stroke-width="2.5"><path d="M123 35q-17-9-11-16 5-4 10 2 6-8 11-3 6 6-10 17Z"/><path d="M85 23Q62 6 76 3q6-2 9 4 7-9 12-2 6 6-12 18Z"/></g>',
+ '<g transform="rotate(19 112 35)" fill="#ff728f"><path d="M111 35Q88 10 91 38T111 35Q133 11 132 36T111 35Z"/><circle cx="111" cy="35" r="7" fill="#ffb4bc"/></g>',
+ '<g transform="translate(118 107) rotate(13)"><path fill="#8babff" d="M-17-16h12L5 6h-12Zm11 22 10-22h12L6 6Z"/><circle cy="13" r="15" fill="#ffc456"/><path fill="#fff3a8" stroke-width="1.6" d="M0 3l3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z"/></g>',
+ '<g fill="#ffce51" transform="rotate(-7 80 25)"><path d="M58 35l-5-24 16 10L80 4l11 17 16-10-5 24Z"/><path d="M58 29h44" stroke="#e79b32"/><path fill="#ff7983" stroke-width="2" d="M80 17l5 7-5 7-5-7Z"/></g>',
+ '<g><path fill="#b3a1ff" d="M56 32 82 -5l20 39q-22 5-46-2Z"/><path stroke="#ffd676" stroke-width="7" d="M70 15l20-7M63 27l32-10"/><circle cx="82" cy="-4" r="7" fill="#ff94b1"/><path d="M12 74l-6 9m144 6 5-8M14 21l5 6m121-2 10-3" stroke="#ff8dad" stroke-width="6"/><path d="M22 90l-9 6m129-56 7 5M27 36l-7-5m119 39 7-5" stroke="#82eed4" stroke-width="6"/></g>'
+]
+Object.assign(props,{
+ bloom:'<g fill="#ff94ac"><path d="M80 95C61 67 45 99 60 105 34 110 54 138 68 123 63 147 97 147 92 123 106 138 126 110 100 105 116 99 99 67 80 95Z"/><circle cx="80" cy="109" r="12" fill="#ffe06a"/></g>',
+ spark:'<path fill="#ffe77d" d="M76 86q4-8 8 0l8 14 16 2q8 1 2 7l-12 11 3 15q1 5-5 3l-16-8-16 8q-6 2-5-3l3-15-12-11q-6-6 2-7l16-2Z"/><path d="M75 101l-5 6" stroke="#fff7e2" stroke-width="5"/>',
+ yarn:'<circle cx="80" cy="111" r="26" fill="#bf9cff"/><path d="M58 123q10-25 41-29m-36 36q11-23 41-29m-33 33q9-19 34-26m-46-10 9 10m-3-16 10 10m10 19q18 23 38 15" stroke="#7153a3" stroke-width="4" fill="none"/>',
+ clover:'<path d="M76 114q15 8 15 23" fill="none" stroke="#528361" stroke-width="6"/><g fill="#8de3a9"><path d="M80 109C34 108 54 76 67 90 62 74 94 77 80 109 75 71 106 79 98 94 117 82 123 113 80 109 120 100 115 135 98 124 103 141 73 139 80 109 89 145 53 141 64 125 46 132 39 102 80 109Z"/></g>',
+ cloud:'<path fill="#d4edff" d="M61 130a15 15 0 0 1-2-30q6-26 29-10 16-2 16 15 21 12-1 25Z"/><path d="M72 111v3m17-3v3m-12 4q4 5 8 0" fill="none"/>',
+ gem:'<path d="M50 102l16-14h28l16 14-30 34Z" fill="#7ddfe0"/><path d="M50 102h60M80 88l-12 14 12 34 12-34Z" fill="#bcffff"/>',
+ gift:'<path fill="#ff8495" d="M55 98h50v36H55Z"/><path fill="#ffcf6a" d="M75 98h10v36H75Z"/><path fill="#ffadbb" d="M52 97h56v10H52Z"/><path fill="#ffdc83" d="M80 97q-31 0-20-12 11-8 20 12 29-1 21-12-11-8-21 12Z"/>'
+})
+function cat(k,v,level=-1){
+ const [fur,patch,white]=breeds[v%6]
+ const sleepy=level===1||k==='moon'||v%6===4
+ const eye=x=>`<g class="eye ${sleepy?'sleepy':''}"><g class="openEye"><ellipse fill="#34252d" cx="${x}" cy="65" rx="5.5" ry="7.4"/><circle fill="white" stroke="none" cx="${x-1}" cy="62" r="2.4"/></g><path class="closedEye" d="M${x-7} 66q7 9 14 0" fill="none" stroke-width="4"/></g>`
+ const ear=right=>`<g transform="${right?'translate(160 0) scale(-1 1)':'translate(0 0)'}"><g class="ear ${right?'rightEar':''}"><path d="M31 54Q30 17 37 13q6-4 29 15L50 49Z"/><path fill="#ff998e" stroke="none" d="M39 43q-1-13 2-21l16 11Z"/></g></g>`
+
+ return `<svg class="cat" viewBox="${level===5?'-7 -13 174 163':'0 0 160 150'}" aria-hidden="true">
+ <g fill="var(--a)" stroke="none"><path d="M19 40q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11M138 9q1 9 8 10-7 1-8 10-1-9-8-10 7-1 8-10M135 78q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11"/><circle cx="22" cy="84" r="2.5"/><circle cx="143" cy="61" r="2.2"/><circle cx="70" cy="12" r="2"/></g>
+ <ellipse cx="81" cy="138" rx="56" ry="6" fill="#1b122a" opacity=".26"/>
+ <g stroke="#352635" fill="${fur}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+ <g class="tail"><path d="M111 131q34 8 31-18" fill="none" stroke-width="17"/><path d="M111 131q34 8 31-18" fill="none" stroke="${fur}" stroke-width="11"/></g>
+ <path d="M36 124q-2-56 45-55 45 0 43 55 0 17-19 14H55q-19 2-19-14Z"/>
+ <g transform="rotate(${[-4,5,-3,4,-5,2][v%6]} 80 70)">
+ ${ear(false)}${ear(true)}
+ <path stroke="none" d="M31 54Q40 34 66 28q14-4 28 0 26 7 35 26c14 27-10 43-49 43S17 81 31 54Z"/>
+ <path fill="none" d="M66 28q14-4 28 0M129 54c14 27-10 43-49 43S17 81 31 54"/>
+ <path stroke="none" d="M33 54 60 32 68 29 93 29 101 32 127 54 128 63 32 63Z"/>
+ <g stroke="none">
+ ${v%3===0?`<path fill="${patch}" d="M64 30q4 26 10-2l-10 2m11-2q6 32 10 0q-5-1-10 0m12 0q4 28 10 2Z"/>`:
+ `<path fill="${patch}" d="M34 48Q49 29 73 28q-3 28-25 32-21 5-14-12Z"/><path fill="${v%3===1?'#665565':patch}" d="M94 30q23 3 33 24l3 10q-26 3-36-34Z"/>`}
+ <path fill="${white}" d="M36 79q9 0 23-5 9-5 15-14 6-9 12 0 13 18 38 19-11 17-44 16T36 79Z"/>
+ <g fill="#ff948b" opacity=".85"><ellipse cx="47" cy="77" rx="8" ry="4"/><ellipse cx="113" cy="77" rx="8" ry="4"/></g></g>
+ ${eye(56)}${eye(104)}
+ <path fill="#ac6559" stroke-width="2" d="M76 70q4-2 8 0l-4 4Z"/>
+ <path fill="none" stroke-width="2.7" d="M80 74q-3 9-10 3m10-3q3 9 10 3"/>
+ <path stroke-width="2.4" d="M40 72l-17-3m17 9-14 4m94-10 17-3m-17 9 14 4"/></g>
+ <g stroke-width="2.5">${props[k]}</g>
+ <g fill="${white}"><ellipse cx="48" cy="115" rx="13" ry="11" transform="rotate(25 48 115)"/><ellipse cx="112" cy="115" rx="13" ry="11" transform="rotate(-25 112 115)"/></g>
+ <path d="M49 119l-2 4m8-2-2 4m58-6 2 4m-8-2 2 4" stroke-width="2"/>
+ ${accessories[level]||''}
+ </g></svg>`
+}
+const groups=['Все','Еда','Телефон','Режим','Покупки','Другое']
+const catalog=[
+ ['Чипсы','Не ем чипсы','chips',0,1,'снеки'],
+ ['Сладкое','Не ем сладкое','candy',1,1,'конфеты сахар шоколад'],
+ ['Соцсети','Без соцсетей','phone',3,2,'лента скроллинг'],
+ ['Кофе вечером','Без кофе вечером','cup',2,1,'кофеин'],
+ ['Поздний сон','Ложусь вовремя','moon',5,3,'ночь'],
+ ['Лишние покупки','Без лишних покупок','bag',4,4,'траты шопинг'],
+ ['Алкоголь','Не пью алкоголь','glass',1,5,'напитки'],
+ ['Газировка','Не пью газировку','drink',0,1,'кола'],
+ ['Курение','Не курю','smoke',3,5,'сигареты'],
+ ['Видеоигры','Без видеоигр','game',5,2,'игры'],
+ ['Телефон в постели','Без телефона в постели','phone',4,2,'смартфон'],
+ ['Откладывать дела','Не откладываю дела','clock',2,3,'прокрастинация'],
+ ['Перекусы ночью','Не ем ночью','moon',3,1,'еда'],
+ ['Грызть ногти','Не грызу ногти','heart',1,5,'руки'],
+ ['Короткие видео','Без коротких видео','phone',5,2,'рилс'],
+ ['Перенос будильника','Встаю по будильнику','clock',0,3,'сон'],
+ ['Доставка еды','Не заказываю еду','bag',2,4,'заказ'],
+ ['Вейп','Без вейпа','smoke',3,5,'парение'],
+ ['Энергетики','Не пью энергетики','drink',1,1,'кофеин'],
+ ['Кофе','Не пью кофе','cup',4,1,'кофеин'],
+ ['Сериалы до ночи','Без ночных сериалов','moon',5,3,'кино'],
+ ['Чтение новостей','Не читаю новости','phone',3,2,'лента'],
+ ['Еда у экрана','Не ем у экрана','cup',2,1,'телевизор'],
+ ['Покупки со скидкой','Не покупаю по акции','bag',0,4,'распродажи'],
+ ['Опоздания','Не опаздываю','clock',4,3,'время']
+]
+const styles=n=>`--a:${themes[n][0]};--tone:${themes[n][1]}`
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pad=n=>String(n).padStart(2,'0')
+const localInput=t=>{const d=new Date(t);return new Date(t-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+const date=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
+const days=n=>n+' '+(n%100>=11&&n%100<=14?'дней':['дней','день','дня','дня','дня'][n%10]||'дней')
+const DAY=86400000
+const parts=ms=>[Math.floor(ms/DAY),Math.floor(ms/3600000)%24,Math.floor(ms/60000)%60,Math.floor(ms/1000)%60]
+const brief=ms=>{const [d,h,m,s]=parts(ms);return d?d+' д. '+h+' ч.':h?h+' ч. '+m+' м.':m?m+' мин':s+' сек'}
+const autoSteps=[3,7,14,30,60,100,180,365]
+// Keep a completed ring on screen for the whole milestone day.
+function targetFor(h,elapsed){
+ if(!h.auto)return h.goal
+ const fullDays=Math.floor(elapsed/DAY)
+ return autoSteps.find(n=>n>=fullDays)??autoSteps.at(-1)
+}
+function stats(h,now){
+ let best=0
+ for(let i=1;i<h.starts.length;i++)best=Math.max(best,h.starts[i].at-h.starts[i-1].at)
+ const elapsed=Math.max(0,now-h.starts.at(-1).at)
+ const target=targetFor(h,elapsed)
+ return {elapsed,best:Math.max(best,elapsed),target,ratio:Math.min(1,elapsed/(DAY*target))}
+}
+const key='legche-cats-v2'
+let habits=[],saved=true
+let conflict=false
+function warn(message){
+ const node=$('#warning')
+ node.hidden=false;node.textContent=message
+}
+function save(){
+ if(conflict)return
+ try{
+  localStorage.setItem(key,JSON.stringify(habits));saved=true;$('#warning').hidden=true
+ }catch{saved=false;warn('Не удалось сохранить изменения. Сохраните копию перед закрытием приложения.')}
+}
+window.addEventListener('storage',event=>{
+ if(event.key!==key&&event.key!==null)return
+ if(saved&&!modal.open&&!conflict){location.reload();return}
+ conflict=true
+ warn('Данные изменились в другой вкладке. Сохраните копию при необходимости и перезагрузите страницу.')
+})
+let page='catalog',current=0,category=0,q='',returnTo='home'
+const tabs={home:'Привычки',catalog:'Каталог',star:'Награды',clock:'История'}
+const head=()=>`<header class="bar"><div class="brand row">${paw}Легче</div><div class="row"><button class="pill new" data-act="new">${icon('plus',18)} Своя привычка</button><button class="circle dataBtn" aria-label="Данные и установка" data-act="data">${icon('data')}</button></div></header>`
+function circle(action,sym,name){return `<button type="button" class="circle" data-act="${action}" aria-label="${name}">${icon(sym)}</button>`}
+function stage(ms){
+ return levels.filter(d=>ms>=d*DAY).length-1
+}
+function earned(h,now){
+ return Math.max(h.unlocked||0,stage(stats(h,now).best))
+}
+function rewardsHTML(h,now){
+ const level=earned(h,now),next=levels[level+1]
+ const {elapsed}=stats(h,now)
+ const pct=next?Math.min(100,elapsed/(next*DAY)*100):100
+ const message=next?'Дальше · '+titles[level+1]+' за '+days(next):'Все котики собраны!'
+ return `<span class="rewardText"><b>${titles[level]} · ${level+1} из 6</b><small>${message}</small><span class="track"><span style="width:${pct}%"></span></span></span>`
+}
+function collection(){
+ const h=habits[current]
+ if(!h){
+  main.innerHTML=head()+'<div class="empty" style="'+styles(0)+'">'+cat('gift',0,5)+'<h2>Первый котёнок ждёт</h2><p>Добавьте привычку, чтобы начать собирать награды.</p><button class="action" data-act="catalog">Выбрать привычку</button></div>'
+  return
+ }
+ const now=Date.now(),level=earned(h,now)
+ main.innerHTML=head()+'<h1>Мои награды</h1><div class="scroller">'+habits.map((x,i)=>`<button class="pill ${i===current?'active':''}" style="${i===current?'background:'+themes[h.t][0]:''}" data-act="collection" data-id="${i}">${esc(x.name)}</button>`).join('')+`</div>
+ <section class="collection" style="${styles(h.t)}" data-tier="${level}">
+ ${h.petName?`<div class="petName">${esc(h.petName)}</div>`:''}
+ <button class="reward" data-act="open" data-id="${current}">${icon('star',27)}${rewardsHTML(h,now)}</button>
+ <div class="grid">${titles.map((title,i)=>`<div class="prize ${i>level?'locked':''}">${cat(h.k,h.breed,i)}<b>${title}</b><small>${i?days(levels[i]):'Начало пути'}</small><span>${icon(i<=level?'check':'lock',15)}</span></div>`).join('')}</div>
+ <p>Награды открываются за дни подряд и остаются в коллекции после рецидива.</p></section>`
+ const active=$('.scroller .active')
+ active.parentElement.scrollLeft=active.offsetLeft-active.parentElement.offsetLeft-19
+}
+function updateRewards(now){
+ let changed=false
+ for(const h of habits){
+  const tier=earned(h,now)
+  if(tier>(h.unlocked||0)){h.unlocked=tier;changed=true}
+ }
+ if(changed)save()
+}
+function render(next=page){
+ if(next!==page)main.scrollTop=0
+ page=next
+ $('nav').hidden=page==='detail'
+ $('nav').style.display=page==='detail'?'none':'flex'
+ $('nav').innerHTML=Object.entries(tabs).map(([id,title])=>`<button data-act="${id}" class="${page===id?'honey':''}"><span>${icon(id)}</span>${title}</button>`).join('')
+ if(page==='catalog')library()
+ else if(page==='detail')detail()
+ else if(page==='clock')historyPage()
+ else if(page==='star')collection()
+ else home()
+
+ tick()
+}
+function library(){
+ main.innerHTML=head()+'<h1>Выберите привычку</h1><div class="search">'+icon('search')+'<input type="search" placeholder="Найти привычку" aria-label="Поиск" value="'+esc(q)+'"></div><div class="scroller">'+groups.map((g,i)=>`<button class="pill ${i===category?'active':''}" data-act="filter" data-id="${i}">${g}</button>`).join('')+'</div><div class="grid"></div><button data-act="new" class="action secondary">Создать свою привычку</button>'
+ $('input').oninput=e=>{q=e.target.value;tiles()}
+ tiles()
+}
+function tiles(){
+ const norm=s=>s.toLowerCase().replaceAll('ё','е')
+ $('.grid').innerHTML=catalog.map(([name,title,k,t,c,tags],id)=>{
+  if(category&&category!==c||!norm([name,title,tags].join(' ')).includes(norm(q.trim())))return ''
+  const added=habits.some(h=>h.id===id)
+  return `<button class="tile" style="${styles(t)}" data-act="pick" data-id="${id}">${cat(k,id)}<span class="circle">${icon(added?'check':'plus',17)}</span><span>${name}</span></button>`
+ }).join('')||'<p style="grid-column:1/-1">Ничего не нашлось. Можно создать свою привычку.</p>'
+}
+function ring(h,big=false){
+ const level=stage(stats(h,Date.now()).elapsed)
+ const tag=big?'button':'div'
+ const attr=big?`data-act="pet" aria-label="Погладить котика${h.petName?' · '+esc(h.petName):''}"`:''
+ return `<${tag} ${attr} data-stage="${level}" class="ring ${big?'big':''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" stroke="#ffffff1c" stroke-width="6" fill="none"/><circle class="arc" cx="60" cy="60" r="56" pathLength="100" transform="rotate(-90 60 60)" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 100" fill="none"/></svg>${cat(h.k,h.breed,level)}${big?'<span class="reaction" role="status"></span>':''}</${tag}>`
+}
+function home(){
+ main.innerHTML=head()+'<h1>Мои привычки</h1>'+(habits.length?habits.map((h,i)=>`<button data-act="open" data-id="${i}" data-time="${i}" class="item" style="${styles(h.t)}">${ring(h)}<article><strong>${esc(h.name)}</strong><span class="elapsed"></span><div class="numbers"><span><small class="tiny">${h.auto?'Автоцель':'Цель'}</small><span class="targetDays"></span></span><span><small class="tiny">Попытка</small>${h.starts.length}</span><span><small class="tiny">Рекорд</small><b class="best"></b></span></div></article></button>`).join(''):'<div class="empty" style="'+styles(1)+'">'+cat('heart',1)+'<h2>С чего начнём?</h2><p>Выберите привычку, и котик начнёт отсчёт.</p></div>')+'<button class="action secondary" data-act="catalog">'+icon('plus')+' Добавить из каталога</button><p class="center" style="margin-top:20px;font-size:13px">Время считается автоматически</p>'
+}
+function entries(h,i){
+ return [...h.starts.map(({at,text},j)=>({at,text,title:j?'Рецидив · Попытка №'+(j+1):'Начало пути',sym:j?'reset':'star',i,undo:j>0&&j===h.starts.length-1})),...h.notes.map(({at,text})=>({at,text,title:'Комментарий',sym:'note',i}))]
+}
+function notes(events,all=false){
+ return events.sort((a,b)=>b.at-a.at).map(({at,text,title,sym,i,undo})=>`<div class="row note" style="${styles(habits[i].t)}"><span class="circle">${icon(sym,20)}</span><div>${all?`<button data-act="open" data-id="${i}" style="color:var(--a);text-align:left;overflow-wrap:anywhere;max-width:100%;margin-bottom:5px">${esc(habits[i].name)}</button><br>`:''}<b>${title}</b><small>${date(at)}</small>${text?`<p>${esc(text)}</p>`:''}${undo?`<button class="link row undo" data-act="undo" data-id="${i}">${icon('reset',16)}Отменить рецидив</button>`:''}</div></div>`).join('')
+}
+function historyPage(){
+ main.innerHTML=head()+'<h1>История</h1>'+(habits.length?notes(habits.flatMap(entries),true):'<p>Здесь появятся ваши попытки и комментарии.</p>')
+}
+function detail(){
+ const h=habits[current]
+ main.innerHTML=`<section data-time="${current}" style="${styles(h.t)}"><div class="top">${circle('back','back','Назад')}<h1>${esc(h.name)}</h1>${circle('more','more','Настройки')}</div>
+ <div class="center goal"></div><div class="center nextGoal"></div>${ring(h,true)}
+ ${h.petName?`<div class="petName">${esc(h.petName)}</div>`:''}
+ <div class="counter center">${['Дни','Часы','Мин','Сек'].map(u=>'<span><b></b><small>'+u+'</small></span>').join('<i>:</i>')}</div>
+ <div class="actions"><div><small>Попытка</small><b>${h.starts.length}</b></div>
+ <button class="action" data-act="reset">${icon('reset',20)}Рецидив</button>
+ <div><small>Рекорд</small><b class="best"></b></div></div>
+ <button data-act="awards" class="reward" data-tier="${earned(h,Date.now())}">${icon('star',26)}${rewardsHTML(h,Date.now())}</button>
+ ${h.starts.length>1?'<p class="support" style="margin-bottom:15px">Новая попытка. Все награды остались с вами.</p>':''}
+ <div class="bar history"><h2>История</h2><button class="link row" data-act="note">${icon('plus',17)}Комментарий</button></div>
+ ${notes(entries(h,current))}</section>`
+}
+let tickHandle
+function tick(){
+ clearTimeout(tickHandle)
+ let wait=1000
+ const now=Date.now()
+ updateRewards(now)
+ if(page==='star'&&habits.length){
+  const h=habits[current]
+  if(+$('.collection').dataset.tier!==earned(h,now))collection()
+  else updateBar($('.reward'),h,now)
+ }
+ document.querySelectorAll('[data-time]').forEach(box=>{
+ const h=habits[+box.dataset.time]
+ const {elapsed,best,ratio,target}=stats(h,now)
+ wait=Math.min(wait,1000-elapsed%1000)
+ const image=box.querySelector('.ring')
+ const level=stage(elapsed)
+ if(+image.dataset.stage!==level){
+  image.dataset.stage=level
+  image.querySelector('.cat').outerHTML=cat(h.k,h.breed,level)
+ }
+ const reward=box.querySelector('.reward')
+ if(reward)updateBar(reward,h,now)
+ const time=parts(elapsed).map(pad)
+ box.querySelector('.arc').setAttribute('stroke-dasharray',ratio*100+' 100')
+ box.querySelector('.best').textContent=best>=DAY?days(Math.floor(best/DAY)):brief(best)
+ if(box.querySelector('.elapsed')){
+  box.querySelector('.elapsed').textContent=Number(time[0])+' д. '+time.slice(1).join(':')
+  box.querySelector('.targetDays').textContent=target+' д.'
+ }
+ else{
+  box.querySelectorAll('.counter b').forEach((el,i)=>{el.textContent=time[i]})
+  const label=box.querySelector('.goal')
+  box.querySelector('.counter').style.fontSize=time[0].length>3?'clamp(23px,7vw,32px)':time[0].length===3?'clamp(27px,8vw,36px)':''
+  const goal=(ratio===1?'Цель достигнута · ':h.auto?'Автоцель · ':'Цель · ')+days(target)
+  const next=h.auto&&ratio===1&&autoSteps.find(n=>n>target)
+  const caption=next?'Следующая цель · '+days(next):''
+  const hint=box.querySelector('.nextGoal')
+  if(hint.textContent!==caption)hint.textContent=caption
+  if(!document.hidden&&!modal.open)celebrate(box,h,elapsed,target,level)
+  if(label.textContent!==goal)label.innerHTML=icon(ratio===1?'star':'target',18)+goal
+ }
+ })
+ if(habits.length)tickHandle=setTimeout(tick,wait+5)
+}
+function updateBar(el,h,now){
+ const tier=earned(h,now)
+ if(+el.dataset.tier!==tier){
+  el.dataset.tier=tier
+  el.innerHTML=icon('star',26)+rewardsHTML(h,now)
+ }
+ const next=levels[tier+1]
+ if(next)el.querySelector('.track span').style.width=Math.min(100,stats(h,now).elapsed/(next*DAY)*100)+'%'
+}
+function form(title,body,submit,callback){
+ modal.innerHTML=`<form><div class="bar"><h2>${title}</h2>${circle('close','close','Закрыть')}</div>${body}<p role="alert" class="warn error"></p><button class="action" type="submit">${submit}</button></form>`
+ $('form').onsubmit=e=>{
+  e.preventDefault()
+  const err=callback()
+  if(err){$('.error').textContent=err;return}
+  modal.close();save();render()
+ }
+ modal.showModal();modal.scrollTop=0
+}
+const picker=$('#picker')
+let picked=null
+function timeField(label){
+ return `<label for="when">${label}</label><button type="button" id="when" class="row" data-act="date">${icon('calendar')}<span></span>${icon('clock',19)}</button>`
+}
+function setTime(t){
+ picked=t
+ $('#when span').textContent=t==null?'Сейчас':date(t)
+}
+function getTime(){return picked??Date.now()}
+function openDate(){
+ const original=getTime(),initial=new Date(original)
+ let selected=localInput(original).slice(0,10)
+ let year=initial.getFullYear(),month=initial.getMonth()
+ const monthNames=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+ function stepper(id,value,label){
+  return `<div class="timeGroup"><button type="button" data-step="-1" aria-label="Уменьшить ${label}">−</button><input id="${id}" aria-label="${label}" inputmode="numeric" maxlength="2" value="${pad(value)}" autocomplete="off"><button type="button" data-step="1" aria-label="Увеличить ${label}">+</button></div>`
+ }
+ picker.style.cssText=modal.style.cssText
+ picker.innerHTML=`<form id="calendar">
+ <div class="bar"><h2>Дата и время</h2><button type="button" class="circle" id="cancelTime" aria-label="Закрыть календарь">${icon('close')}</button></div>
+ <div id="dates"></div>
+ <div class="bar timeLabel"><b>Время</b><button class="link" type="button" id="nowTime">Сейчас</button></div>
+ <div class="center timeRow">${stepper('hour',initial.getHours(),'часы')}<b>:</b>${stepper('minute',initial.getMinutes(),'минуты')}</div>
+ <p role="alert" id="timeError" class="warn error"></p><button type="submit" class="action">Готово</button></form>`
+ const error=$('#timeError')
+ function draw(){
+  $('#calendar .action').textContent='Готово · '+new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})
+  const today=localInput(Date.now()).slice(0,10)
+  const first=(new Date(year,month,1).getDay()+6)%7,count=new Date(year,month+1,0).getDate()
+  function nav(n,label,disabled){
+   return `<button type="button" data-shift="${n}" aria-label="${label}" ${disabled?'disabled':''}>${icon('back',19)}</button>`
+  }
+  const index=year*12+month,max=new Date().getFullYear()*12+new Date().getMonth()
+  $('#dates').innerHTML=`<div class="month">${nav(-12,'Предыдущий год',year<=1900)}${nav(-1,'Предыдущий месяц',index<=1900*12)}<b>${monthNames[month]} ${year}</b>${nav(1,'Следующий месяц',index>=max)}${nav(12,'Следующий год',year>=new Date().getFullYear())}</div>
+   <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(n=>'<small>'+n+'</small>').join('')}${'<span></span>'.repeat(first)}${Array.from({length:count},(_,i)=>{
+    const key=year+'-'+pad(month+1)+'-'+pad(i+1)
+    return `<button type="button" data-date="${key}" aria-label="${i+1} ${monthNames[month]} ${year}" aria-pressed="${key===selected}" class="${key===today?'today':''}" ${key>today?'disabled':''}>${i+1}</button>`
+   }).join('')}</div>`
+  picker.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>{
+   const next=Math.min(max,index+Number(b.dataset.shift))
+   month=next%12;year=Math.floor(next/12);draw()
+  })
+  picker.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{
+   selected=b.dataset.date;error.textContent='';draw()
+  })
+ }
+ draw()
+ picker.querySelectorAll('.timeGroup input').forEach(input=>{
+  input.onfocus=()=>input.select()
+  input.oninput=()=>{input.value=input.value.replace(/\D/g,'');error.textContent=''}
+  input.onblur=()=>{if(input.value)input.value=pad(+input.value)}
+ })
+ picker.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
+   const input=b.parentElement.querySelector('input'),limit=input.id==='hour'?24:60
+   input.value=pad((+input.value+limit+Number(b.dataset.step))%limit)
+   error.textContent=''
+ })
+ $('#cancelTime').onclick=()=>picker.close()
+ $('#nowTime').onclick=()=>{setTime(null);picker.close()}
+ $('#calendar').onsubmit=e=>{
+  e.preventDefault()
+  const stamp=selected+'T'+$('#hour').value+':'+$('#minute').value
+  const value=new Date(stamp).getTime()
+  if(!Number.isFinite(value)||localInput(value)!==stamp){
+   error.textContent='Проверьте время. Часы от 00 до 23, минуты от 00 до 59.';return
+  }
+  if(value>Date.now()){error.textContent='Выберите время, которое уже наступило.';return}
+  setTime(stamp===localInput(original)?original:value)
+  picker.close()
+ }
+ picker.showModal()
+ picker.scrollTop=0
+}
+function edit(id,existing=false){
+ const h=existing?habits[current]:null
+ if(h)id=h.id
+ const preset=catalog[id]
+ let [,name,k,t]=preset||['',q.trim(),'heart',1]
+ let breed=id??1
+ if(h){({name,k,t,breed}=h)}
+ const base=preset?.[2]
+ const neutralKeys=Object.keys(neutral)
+ const primary=base?[base,...neutralKeys.filter(key=>key!==base).slice(0,7)]:neutralKeys
+ const names={...neutral,...themed}
+ const mayEditStart=!h||h.starts.length===1
+ let auto=h?!!h.auto:true
+ form(existing?'Настройки':base?'Новая привычка':'Своя привычка',
+ `<label for="name">Название</label><input id="name" value="${esc(name.slice(0,46))}" maxlength="46" required placeholder="Например, не ем на ночь">
+ <div class="bar legend"><b>Котик</b><small id="catLabel"></small></div>
+ <div id="choices"></div>
+ ${base?'':'<details id="moreCats"><summary>Тематические котики</summary><div id="themed"></div></details>'}
+ <label for="petName">Имя котика <small>по желанию</small></label>
+ <input id="petName" value="${esc(h?.petName||'')}" autocomplete="off" maxlength="22" placeholder="Например, Плюшка">
+ <div class="bar legend"><b>Цвет</b><small id="colorLabel"></small></div><div id="palette"></div>
+ <div class="bar legend"><b>Цель</b></div>
+ <div class="modes" role="group" aria-label="Режим цели"><button type="button" id="autoGoal">Автоматическая</button><button type="button" id="fixedGoal">Своя</button></div>
+ <p class="goalHint">Этапы в днях · ${autoSteps.join(' · ')}</p>
+ <div class="fixed"><label for="goal">Цель в днях</label><input type="number" value="${h?.goal||30}" min="1" max="9999" inputmode="numeric" id="goal" required></div>
+ ${mayEditStart?timeField('Начало отсчёта'):''}
+ ${existing?'<button class="link warn" data-act="remove" type="button">Удалить привычку</button>':''}`,
+ existing?'Сохранить':'Начать отсчёт',()=>{
+  const value=$('#name').value.trim()
+  if(!value)return 'Введите название'
+  if(habits.some(item=>item!==h&&item.name.toLowerCase()===value.toLowerCase()))return 'Такая привычка уже есть'
+  const data={name:value,k,t,breed,auto,petName:$('#petName').value.trim(),goal:auto?(h?.goal||30):Number($('#goal').value)}
+  const at=getTime()
+  if(mayEditStart&&(!Number.isFinite(at)||at>Date.now()))return 'Начало не может быть в будущем'
+  if(h){
+   if(mayEditStart&&h.notes.some(note=>note.at<at))return 'Начало должно быть до первого комментария'
+   if(mayEditStart)h.starts[0].at=at
+   Object.assign(h,data)
+  }else{
+   habits.unshift({...data,id,starts:[{at}],notes:[]})
+   current=0;returnTo='home';page='detail';main.scrollTop=0;q='';category=0
+  }
+ })
+ if(mayEditStart)setTime(h?.starts[0].at??null)
+ function mode(enabled){
+  auto=enabled
+  $('#autoGoal').setAttribute('aria-pressed',auto)
+  $('#fixedGoal').setAttribute('aria-pressed',!auto)
+  $('.goalHint').hidden=!auto
+  $('.fixed').hidden=$('#goal').disabled=auto
+ }
+ $('#autoGoal').onclick=()=>mode(true)
+ $('#fixedGoal').onclick=()=>mode(false)
+ mode(auto)
+ function catButton(key){
+  const coat=key===h?.k?h.breed:key===base?id:(neutralKeys.includes(key)?neutralKeys.indexOf(key)+1:Object.keys(themed).indexOf(key))
+  return `<button type="button" data-cat="${key}" data-breed="${coat}" aria-label="${names[key]}">${cat(key,coat)}</button>`
+ }
+ $('#choices').innerHTML=primary.map(catButton).join('')
+ if(!base){
+  $('#themed').innerHTML=Object.keys(themed).map(catButton).join('')
+  $('#moreCats').open=!!themed[k]
+ }
+ $('#palette').innerHTML=swatches.map((name,i)=>`<button type="button" data-color="${i}" aria-label="${name}" style="--swatch:${themes[i][0]}"><span>${icon('check',19)}</span></button>`).join('')
+ function paint(){
+  modal.style.cssText=styles(t)
+  $('#catLabel').textContent=(base&&!primary.includes(k)?'Раньше · ':'')+names[k]
+  $('#colorLabel').textContent=swatches[t]
+  modal.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===k))
+  modal.querySelectorAll('[data-color]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.color===t))
+ }
+ modal.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{k=b.dataset.cat;breed=+b.dataset.breed;paint()})
+ modal.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{t=+b.dataset.color;paint()})
+ paint()
+}
+function undoReset(i){
+ const h=habits[i]
+ if(!h||h.starts.length<2)return
+ const last=h.starts.at(-1)
+ const before=h.starts.at(-2)
+ form('Отменить рецидив?',`<p class="habitTitle">${esc(h.name)}</p>
+ <p>Уберём рецидив от ${date(last.at)}. Счётчик продолжит попытку №${h.starts.length-1} с ${date(before.at)}.</p>
+ ${last.text?'<p class="keep">Комментарий останется в истории.</p>':''}
+ <button type="button" class="link" data-act="close">Оставить как есть</button>`,'Восстановить попытку',()=>{
+   if(last!==h.starts.at(-1))return 'История уже изменилась'
+   if(last.text)h.notes.push({at:last.at,text:last.text})
+   h.starts.pop()
+ })
+ modal.style.cssText=styles(h.t)
+}
+function delight(ring,message,party=false){
+ clearTimeout(ring.endReaction)
+ const bubble=ring.querySelector('.reaction')
+ ring.classList.remove('happy','party')
+ void ring.offsetWidth
+ bubble.textContent=message
+ ring.classList.add('happy')
+ if(party)ring.classList.add('party')
+ ring.endReaction=setTimeout(()=>{
+  ring.classList.remove('happy','party')
+  bubble.textContent=''
+ },party?3500:1700)
+}
+function celebrate(box,h,elapsed,target,level){
+ const attempt=h.starts.at(-1)
+ const d=Math.floor(elapsed/DAY)
+ const reached=h.auto?[...autoSteps].reverse().find(n=>n<=d):(d>=target?target:0)
+ const nextReward=level>(attempt.seenTier??0)
+ const goalKey=h.auto?'autoWin':'fixedWin'
+ const newWin=reached&&reached!==attempt[goalKey]
+ if(!newWin&&!nextReward)return
+ if(newWin)attempt[goalKey]=reached
+ if(nextReward)attempt.seenTier=level
+ save()
+ const text=nextReward&&(!newWin||levels[level]>=reached)?titles[level]+' · '+days(levels[level]):days(reached)+' вместе!'
+ delight(box.querySelector('.big'),text,true)
+}
+function journal(reset){
+ const h=habits[current]
+ form(reset?'Отметить рецидив?':'Комментарий',
+ (reset?'<p>Начнётся попытка №'+(h.starts.length+1)+'. Рекорд, награды и история сохранятся.</p>'+timeField('Когда это произошло?'):'')+
+ '<label for="note">Комментарий'+(reset?' (по желанию)':'')+'</label><textarea id="note" rows="3" maxlength="600" placeholder="Что хочется запомнить?" '+(reset?'':'required')+'></textarea>',
+ reset?'Начать новую попытку':'Добавить комментарий',()=>{
+  const text=$('#note').value.trim()
+  if(!reset){
+   if(!text)return 'Введите комментарий'
+   h.notes.push({at:Date.now(),text})
+  }else{
+   const at=getTime()
+   if(!Number.isFinite(at)||at>Date.now())return 'Дата не может быть в будущем'
+   if(at<=h.starts.at(-1).at)return 'Укажите время после начала текущей попытки'
+   h.starts.push({at,text})
+  }
+ })
+ modal.style.cssText=styles(h.t)
+ if(reset)setTime(null)
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]')
+ if(!b)return
+ const {act,id}=b.dataset
+ if(act in tabs){render(act);return}
+ switch(act){
+  case 'data':dataPage();break
+  case 'new':edit();break
+  case 'awards':render('star');break
+  case 'collection':current=+id;collection();break
+  case 'pick':{
+   const i=habits.findIndex(h=>h.id===+id)
+   if(i<0)edit(+id)
+   else{current=i;returnTo=page;render('detail')}
+   break
+  }
+  case 'open':current=+id;returnTo=page;render('detail');break
+  case 'back':render(returnTo);break
+  case 'filter':category=+id;$('.scroller .active').classList.remove('active');b.classList.add('active');tiles();break
+  case 'close':modal.close();break
+  case 'date':openDate();break
+  case 'more':edit(null,true);break
+  case 'undo':undoReset(+id);break
+  case 'pet':delight(b,'Мур-р-р!');break
+  case 'reset':journal(true);break
+  case 'note':journal(false);break
+  case 'remove':
+   modal.close()
+   form('Удалить привычку?','<p>Вместе с ней исчезнут попытки, награды и комментарии. Отменить это действие нельзя.</p>','Удалить',()=>{
+    habits.splice(current,1);current=0;page=habits.length?'home':'catalog';main.scrollTop=0
+   })
+ }
+})
+// Portable backups. Only allow data fields used by the tracker.
+const backupKey=key+'-previous'
+const format='legche'
+function cleanHabits(items){
+ const check=ok=>{if(!ok)throw Error('invalid backup')}
+ const number=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max
+ const stamp=t=>number(t,Date.now()+300000)
+ const text=(v,max)=>typeof v==='string'&&v.length<=max
+ check(Array.isArray(items)&&items.length<=5000)
+ const names=new Set(),ids=new Set()
+ return items.map(h=>{
+  check(h&&text(h.name,46)&&h.name.trim()&&!names.has(h.name.toLowerCase()))
+  names.add(h.name.toLowerCase())
+  check(h.id==null||(number(h.id,catalog.length-1)&&!ids.has(h.id)))
+  if(h.id!=null)ids.add(h.id)
+  check(typeof h.k==='string'&&Object.hasOwn(props,h.k)&&number(h.t,themes.length-1)&&number(h.breed,1000))
+  check(number(h.goal,9999)&&h.goal>0&&(h.auto===undefined||typeof h.auto==='boolean'))
+  check(text(h.petName??'',22)&&number(h.unlocked??0,levels.length-1))
+  check(Array.isArray(h.starts)&&h.starts.length>0&&Array.isArray(h.notes))
+  const starts=h.starts.map((s,i)=>{
+   check(stamp(s.at)&&(!i||s.at>h.starts[i-1].at)&&text(s.text??'',600))
+   const start={at:s.at,text:s.text??''}
+   for(const prop of ['autoWin','fixedWin','seenTier']){
+    if(s[prop]!==undefined){check(number(s[prop],prop==='seenTier'?5:9999));start[prop]=s[prop]}
+   }
+   return start
+  })
+  const notes=h.notes.map(n=>{
+   check(stamp(n.at)&&text(n.text,600))
+   return {at:n.at,text:n.text}
+  })
+  return {id:h.id??undefined,name:h.name,petName:h.petName??'',breed:h.breed,k:h.k,t:h.t,
+    auto:!!h.auto,goal:h.goal,unlocked:h.unlocked??0,starts,notes}
+ })
+}
+const utf8=new TextEncoder()
+function toBase64(buf){
+ const bytes=new Uint8Array(buf)
+ let s=''
+ for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192))
+ return btoa(s)
+}
+const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+async function vaultKey(password,salt){
+ const material=await crypto.subtle.importKey('raw',utf8.encode(password),'PBKDF2',false,['deriveKey'])
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},material,
+  {name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+async function pack(password){
+ const body=JSON.stringify({format,version:1,created:Date.now(),habits:cleanHabits(habits)})
+ if(!password)return body
+ const salt=crypto.getRandomValues(new Uint8Array(16))
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await vaultKey(password,salt),utf8.encode(body))
+ return JSON.stringify({format,version:1,cipher:'AES-GCM',salt:toBase64(salt),iv:toBase64(iv),data:toBase64(data)})
+}
+async function unpack(obj,password){
+ if(obj.cipher){
+  if(obj.cipher!=='AES-GCM'||obj.format!==format||obj.version!==1)throw Error()
+  const iv=fromBase64(obj.iv),salt=fromBase64(obj.salt)
+  if(iv.length!==12||salt.length!==16)throw Error()
+  const data=await crypto.subtle.decrypt({name:'AES-GCM',iv},await vaultKey(password,salt),fromBase64(obj.data))
+  obj=JSON.parse(new TextDecoder().decode(data))
+ }
+ if(obj.format!==format||obj.version!==1||!Number.isSafeInteger(obj.created)||obj.created<=0||obj.created>8640000000000000)throw Error()
+ return {created:obj.created,items:cleanHabits(obj.habits)}
+}
+function summary(items){
+ return 'Привычек — '+items.length+' · Попыток — '+items.reduce((n,h)=>n+h.starts.length,0)+' · Заметок — '+items.reduce((n,h)=>n+h.notes.length+h.starts.filter(s=>s.text).length,0)
+}
+function sheet(title,html){
+ modal.style.cssText=''
+ modal.innerHTML='<div class="bar"><h2>'+title+'</h2>'+circle('close','close','Закрыть')+'</div>'+html
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+}
+function dataPage(status=''){
+ let previous=false
+ try{previous=!!localStorage.getItem(backupKey)}catch{}
+ sheet('Данные и установка',`<div class="dataPanel"><p class="dataMsg" role="status">${status}</p>
+ <b>На этом устройстве</b>
+ <p>${summary(habits)}</p>
+ <p>Данные хранятся в этом браузере. Перед сменой телефона или очисткой данных сохраните копию в «Файлы».</p>
+ <button class="action" id="exportData">Сохранить копию</button>
+ <button class="secondary action" id="importData">Восстановить из файла</button>
+ <input type="file" hidden id="backupFile" accept=".json,application/json">
+ ${previous?'<button class="link" id="rollback">Вернуть данные до импорта</button>':''}
+ <p class="warn" role="alert" id="readError"></p>
+ <div class="installBox"><b>Легче · 1.0.0</b><p id="netStatus"></p>
+ <p id="installTip"></p>
+ <button id="installNow" class="action secondary" hidden>Установить</button>
+ <button id="refreshApp" class="link" hidden>Установить обновление</button></div></div>`)
+ $('#exportData').onclick=exportPage
+ $('#importData').onclick=()=>$('#backupFile').click()
+ $('#backupFile').onchange=async e=>{
+  const input=e.target,file=input.files[0]
+  if(!file)return
+  input.value=''
+  try{
+   if(file.size>20*1024*1024)throw Error()
+   const obj=JSON.parse(await file.text())
+   if(!modal.open||!input.isConnected)return
+   if(obj.cipher)unlockPage(obj)
+   else preview(await unpack(obj))
+  }catch{if($('#readError'))$('#readError').textContent='Не удалось прочитать копию «Легче». Проверьте файл и версию. Данные не изменены.'}
+ }
+ if(previous)$('#rollback').onclick=()=>{
+  try{preview({items:cleanHabits(JSON.parse(localStorage.getItem(backupKey)))},true)}
+  catch{$('#readError').textContent='Сохранённая копия недоступна.'}
+ }
+ installInfo()
+}
+function exportPage(){
+ sheet('Сохранить копию',`<div class="dataPanel">
+ <p>В файл попадут все привычки, имена котиков, цели, даты, попытки, награды и комментарии.</p>
+ <label for="secret">Пароль для копии · по желанию</label>
+ <input id="secret" type="password" autocomplete="new-password" placeholder="От 8 символов">
+ <input id="repeat" type="password" hidden aria-label="Повторите пароль" autocomplete="new-password" placeholder="Повторите пароль">
+ <p id="caution">Без пароля содержимое файла сможет прочитать любой, у кого есть копия.</p>
+ <p id="backupError" role="alert" class="warn"></p>
+ <button class="action" id="generate">Создать файл</button></div>`)
+ const secret=$('#secret'),repeat=$('#repeat'),error=$('#backupError'),create=$('#generate')
+ secret.oninput=()=>{
+  repeat.hidden=!secret.value
+  $('#caution').textContent=secret.value?'Запомните пароль. Без него восстановить данные из этого файла не получится.':'Без пароля содержимое файла сможет прочитать любой, у кого есть копия.'
+ }
+ create.onclick=async()=>{
+  if(secret.value&&secret.value.length<8){error.textContent='Введите не менее 8 символов.';return}
+  if(secret.value&&secret.value!==repeat.value){error.textContent='Пароли не совпали.';return}
+  create.disabled=true
+  try{
+   const data=await pack(secret.value)
+   if(!modal.open||!create.isConnected)return
+   const file=new File([data], 'legche-'+localInput(Date.now()).replace(':','-')+'.json',{type:'application/json'})
+   const share=!!navigator.canShare?.({files:[file]})
+   const url=URL.createObjectURL(file)
+   sheet('Файл готов',`<div class="dataPanel"><p>${file.name}</p><p>${secret.value?'Копия защищена паролем.':'Копия без пароля.'} Сохраните её отдельно от приложения.</p>
+    ${share?'<button class="action" id="shareFile">Поделиться или сохранить в «Файлы»</button>':''}
+    <a class="action ${share?'secondary':''}" download="${file.name}" href="${url}">Скачать файл</a>
+    <p id="shareError" role="alert" class="warn"></p></div>`)
+   modal.addEventListener('close',()=>{setTimeout(()=>URL.revokeObjectURL(url),60000)},{once:true})
+   if(share)$('#shareFile').onclick=async()=>{
+    try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError'&&$('#shareError'))$('#shareError').textContent='Попробуйте кнопку «Скачать файл».'}
+   }
+  }catch{error.textContent='Не удалось создать копию. Проверьте доступность шифрования и свободное место.';create.disabled=false}
+ }
+}
+function unlockPage(obj){
+ sheet('Защищённая копия','<label for="password">Пароль файла</label><input id="password" type="password" autocomplete="off"><p id="unlockError" class="warn" role="alert"></p><button class="action" id="unlock">Открыть копию</button>')
+ const btn=$('#unlock')
+ btn.onclick=async()=>{
+  btn.disabled=true
+  try{
+   const result=await unpack(obj,$('#password').value)
+   if(modal.open&&btn.isConnected)preview(result)
+  }catch{
+   if(btn.isConnected)$('#unlockError').textContent='Пароль неверный или файл повреждён. Данные не изменены.'
+   btn.disabled=false
+  }
+ }
+}
+function preview({items,created},rollback=false){
+ const old=JSON.stringify(habits)
+ sheet(rollback?'Вернуть данные?':'Проверка копии',`<div class="dataPanel">
+ <b>${created?'Копия от '+date(created):'До последнего импорта'}</b>
+ <p>${summary(items)}</p><p>${items.slice(0,4).map(h=>esc(h.name)).join(' · ')}${items.length>4?' …':''}</p>
+ <b>Сейчас на устройстве</b><p>${summary(habits)}</p>
+ <p>Импорт заменит все текущие данные. Их можно будет вернуть до следующего импорта.</p>
+ <p role="alert" class="warn" id="replaceError"></p>
+ <button class="action" id="replace">Заменить данные</button>
+ <button class="action secondary" data-act="close">Отмена</button></div>`)
+ $('#replace').onclick=()=>{
+  if(JSON.stringify(habits)!==old||conflict){$('#replaceError').textContent='Данные изменились. Откройте копию заново.';return}
+  try{
+   localStorage.setItem(backupKey,old)
+   localStorage.setItem(key,JSON.stringify(items))
+  }catch{$('#replaceError').textContent='Не хватает места для безопасного импорта. Текущие данные не заменены.';return}
+  habits=items;saved=true;current=0;category=0;q='';returnTo='home'
+  render(habits.length?'home':'catalog')
+  dataPage('Данные восстановлены.')
+ }
+}
+
+let installEvent=null,registration=null,offlineReady=false
+const appMode=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches
+function installInfo(){
+ if(!$('#netStatus'))return
+ $('#netStatus').textContent=offlineReady?'Готово к работе без интернета.':'Офлайн-режим пока не готов. Откройте приложение при подключении к интернету.'
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)
+ $('#installTip').textContent=location.protocol==='file:'?'Локальная версия. Для установки откройте ссылку на приложение.':appMode()?'Открыто с главного экрана.':ios?'В Safari нажмите «Поделиться», затем «На экран Домой». Включите «Открыть как веб-приложение», если доступно.':'В Chrome откройте меню ⋮ и выберите установку приложения или добавление на главный экран.'
+ $('#installNow').hidden=!installEvent||appMode()
+ $('#installNow').onclick=async()=>{
+  const event=installEvent
+  if(event){installEvent=null;await event.prompt();installInfo()}
+ }
+ $('#refreshApp').hidden=!registration?.waiting
+ $('#refreshApp').onclick=()=>registration?.waiting?.postMessage('activate')
+}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;installInfo()})
+window.addEventListener('appinstalled',()=>{installEvent=null;installInfo()})
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ let controlled=!!navigator.serviceWorker.controller
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(controlled&&saved&&!conflict&&!modal.querySelector('form'))location.reload()
+  controlled=true
+ })
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async reg=>{
+  registration=reg
+  reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',installInfo))
+  await navigator.serviceWorker.ready
+  offlineReady=true;installInfo()
+ }).catch(()=>installInfo())
+}
+
+try{
+ const stored=localStorage.getItem(key)
+ if(stored)habits=cleanHabits(JSON.parse(stored))
+}catch{
+ saved=false;conflict=true
+ warn('Хранилище недоступно или повреждено. Изменения не будут сохранены. Проверьте настройки браузера.')
+}
+render(habits.length?'home':'catalog')
+document.addEventListener('visibilitychange',tick)
+window.addEventListener('pageshow',tick)

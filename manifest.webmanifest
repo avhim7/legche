@@ -1,0 +1,32 @@
+{
+  "name": "Легче — трекер привычек",
+  "short_name": "Легче",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1c1921",
+  "theme_color": "#1c1921",
+  "lang": "ru",
+  "description": "Личный трекер привычек с котиками. Без рекламы и регистрации.",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}
