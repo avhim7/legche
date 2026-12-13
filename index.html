@@ -15,7 +15,13 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./app.css">
 
-<div id="app"><div id="warning" role="alert" hidden></div><main></main><nav></nav></div>
+<div id="app"><div id="warning" role="alert" hidden></div><main></main>
+<aside id="updateCard" aria-live="polite" hidden>
+ <div class="row"><img src="./icon-192.png" alt="" width="44" height="44"><b id="updateHeading"></b></div>
+ <ul id="releaseNotes"></ul>
+ <div class="row"><button id="updateNow" class="action">Обновить</button><button id="updateLater" class="action secondary">Позже</button></div>
+</aside>
+<nav></nav></div>
 <dialog></dialog><dialog id="picker" aria-label="Дата и время"></dialog>
 <script src="./app.js"></script>
 </html>

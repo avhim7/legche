@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="68" viewBox="0 0 230 68">
+ <title>Установить на Android</title>
+ <rect x="1" y="1" width="228" height="66" rx="19" fill="#8addc4" stroke="#302834" stroke-width="2"/>
+ <g fill="none" stroke="#302834" stroke-width="2.5" stroke-linecap="round">
+  <rect x="19" y="13" width="27" height="42" rx="4"/>
+  <path d="M32.5 17h.1M29 51h7"/>
+  <path d="M32.5 25v15m-6-6 6 6 6-6"/>
+ </g>
+ <g fill="#27202b" font-family="DejaVu Sans,Arial,sans-serif" font-weight="bold">
+  <text x="61" y="26" font-size="14">Установить на</text>
+  <text x="60" y="51" font-size="24">Android</text>
+ </g>
+ <path d="M202 29l5 5-5 5" stroke="#302834" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,10 +1,15 @@
 const cachePrefix='legche-app-'
-const current=cachePrefix+'1.0.0'
+const release={
+ version:'1.1.0',
+ changes:['Уведомления об обновлениях с описанием изменений.','Подсказки по установке на iPhone и Android.']
+}
+const current=cachePrefix+release.version
 const assets=['./','./index.html','./app.css','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png']
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(current).then(cache=>cache.addAll(assets.map(path=>new Request(path,{cache:'reload'})))))
 })
 self.addEventListener('message',event=>{
+ if(event.data==='release')event.ports[0]?.postMessage(release)
  if(event.data==='activate')event.waitUntil(self.skipWaiting())
 })
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

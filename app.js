@@ -1,3 +1,4 @@
+const appVersion='1.1.0'
 const $=s=>document.querySelector(s)
 const main=$('main'),modal=$('dialog')
 const icons={
@@ -656,7 +657,7 @@ function dataPage(status=''){
  <input type="file" hidden id="backupFile" accept=".json,application/json">
  ${previous?'<button class="link" id="rollback">Вернуть данные до импорта</button>':''}
  <p class="warn" role="alert" id="readError"></p>
- <div class="installBox"><b>Легче · 1.0.0</b><p id="netStatus"></p>
+ <div class="installBox"><b>Легче · ${appVersion}</b><p id="netStatus"></p>
  <p id="installTip"></p>
  <button id="installNow" class="action secondary" hidden>Установить</button>
  <button id="refreshApp" class="link" hidden>Установить обновление</button></div></div>`)
@@ -753,32 +754,151 @@ function preview({items,created},rollback=false){
 
 let installEvent=null,registration=null,offlineReady=false
 const appMode=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches
+const isApple=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+function guide(){
+ const platform=location.hash.slice(1)
+ if(!['install','install-iphone','install-android'].includes(platform)||modal.open)return
+ history.replaceState(null,'',location.pathname+location.search)
+ if(appMode())return
+ const ios=platform==='install'?isApple():platform==='install-iphone'
+ const steps=ios?
+ ['Откройте эту страницу в Safari на iPhone.','Нажмите «Поделиться» и выберите «На экран Домой».','Включите «Открыть как веб-приложение», если есть такой пункт, и нажмите «Добавить».']:
+ ['Откройте эту страницу в Chrome на Android.','В меню ⋮ выберите «Установить и создать ярлык» или «Установить приложение».','Подтвердите установку на главный экран.']
+ sheet('Установка на '+(ios?'iPhone':'Android'),`<div class="installBox guide">
+ <div class="row brand"><img src="./icon-192.png" width="58" height="58" alt="">Легче</div>
+ <ol>${steps.map(step=>'<li>'+step+'</li>').join('')}</ol>
+ <p>Откройте «Легче» с главного экрана, пока телефон подключён к интернету.</p>
+ ${ios?'':'<button id="installNow" class="action" hidden>Установить</button>'}
+ <button class="action secondary" data-act="close">Перейти в приложение</button>
+ <p id="netStatus"></p></div>`)
+ installInfo()
+}
 function installInfo(){
- if(!$('#netStatus'))return
+ if(!modal.open||!$('#netStatus'))return
  $('#netStatus').textContent=offlineReady?'Готово к работе без интернета.':'Офлайн-режим пока не готов. Откройте приложение при подключении к интернету.'
- const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)
- $('#installTip').textContent=location.protocol==='file:'?'Локальная версия. Для установки откройте ссылку на приложение.':appMode()?'Открыто с главного экрана.':ios?'В Safari нажмите «Поделиться», затем «На экран Домой». Включите «Открыть как веб-приложение», если доступно.':'В Chrome откройте меню ⋮ и выберите установку приложения или добавление на главный экран.'
- $('#installNow').hidden=!installEvent||appMode()
- $('#installNow').onclick=async()=>{
-  const event=installEvent
-  if(event){installEvent=null;await event.prompt();installInfo()}
+ const tip=$('#installTip')
+ if(tip)tip.textContent=appMode()?'Открыто с главного экрана.':isApple()?'В Safari нажмите «Поделиться», затем «На экран Домой». Включите «Открыть как веб-приложение», если доступно.':'В Chrome откройте меню ⋮ и выберите установку приложения или добавление на главный экран.'
+ const install=$('#installNow')
+ if(install){
+  install.hidden=!installEvent||appMode()
+  install.onclick=async()=>{
+   const event=installEvent
+   if(event){installEvent=null;await event.prompt();installInfo()}
+  }
  }
- $('#refreshApp').hidden=!registration?.waiting
- $('#refreshApp').onclick=()=>registration?.waiting?.postMessage('activate')
+ const refresh=$('#refreshApp')
+ if(refresh){
+  refresh.hidden=!registration?.waiting&&!reloadPending
+  refresh.disabled=!saved||conflict
+  refresh.onclick=applyUpdate
+ }
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;installInfo()})
 window.addEventListener('appinstalled',()=>{installEvent=null;installInfo()})
+window.addEventListener('hashchange',guide)
+
+const updateCard=$('#updateCard')
+const versionKey=key+'-last-version'
+let dismissed=null,advertised=null,reloadPending=false,applying=false
+function releaseInfo(worker){
+ return new Promise(resolve=>{
+  const channel=new MessageChannel()
+  const done=info=>{clearTimeout(timer);channel.port1.close();resolve(info)}
+  const timer=setTimeout(()=>done(null),2500)
+  channel.port1.onmessage=e=>done(e.data)
+  try{worker.postMessage('release',[channel.port2])}catch{done(null)}
+ })
+}
+function announce(info,installed){
+ const v=info?.version||''
+ $('#updateHeading').textContent=installed?'Легче обновлено до '+v:'Доступна новая версия '+v
+ $('#releaseNotes').replaceChildren(...(info?.changes||[]).map(line=>{
+  const li=document.createElement('li')
+  li.textContent=line
+  return li
+ }))
+ $('#updateNow').hidden=installed
+ $('#updateNow').disabled=false
+ $('#updateLater').textContent=installed?'Понятно':'Позже'
+ updateCard.hidden=false
+}
+$('#updateLater').onclick=()=>{
+ dismissed=advertised
+ updateCard.hidden=true
+}
+$('#updateNow').onclick=applyUpdate
+function applyUpdate(){
+ if(!saved||conflict||applying)return
+ if(reloadPending){location.reload();return}
+ const worker=registration?.waiting
+ if(!worker){updateCard.hidden=true;return}
+ applying=true
+ updateCard.hidden=true
+ if(modal.open&&$('#refreshApp'))modal.close()
+ worker.postMessage('activate')
+}
+async function checkWaiting(){
+ installInfo()
+ const worker=registration?.waiting
+ if(!worker||!registration.active||worker===dismissed||worker===advertised||applying)return
+ advertised=worker
+ const info=await releaseInfo(worker)
+ if(worker!==registration.waiting||applying||dismissed===worker||!saved||conflict)return
+ announce(info,false)
+}
+function watchInstall(worker){
+ if(!worker)return
+ worker.addEventListener('statechange',checkWaiting)
+}
+async function showInstalled(reg){
+ let previous
+ try{
+  previous=localStorage.getItem(versionKey)
+  if(previous===appVersion)return
+  localStorage.setItem(versionKey,appVersion)
+ }catch{return}
+ // Existing 1.0 installations have habits but no marker. Never prompt on a first visit.
+ if((!previous&&!habits.length)||reg.waiting||!reg.active)return
+ const info=await releaseInfo(reg.active)
+ if(info?.version===appVersion&&!reg.waiting&&!advertised)announce(info,true)
+}
+function reloadWhenSafe(){
+ if(!reloadPending||modal.open||picker.open||!saved||conflict)return
+ if(document.activeElement?.matches('input,textarea'))return
+ location.reload()
+}
+modal.addEventListener('close',reloadWhenSafe)
+document.addEventListener('focusout',()=>{if(reloadPending)setTimeout(reloadWhenSafe,0)})
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
  let controlled=!!navigator.serviceWorker.controller
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-  if(controlled&&saved&&!conflict&&!modal.querySelector('form'))location.reload()
+  if(controlled){
+   reloadPending=true
+   updateCard.hidden=true
+   installInfo()
+   reloadWhenSafe()
+  }
   controlled=true
  })
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async reg=>{
   registration=reg
-  reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',installInfo))
+  reg.addEventListener('updatefound',()=>watchInstall(reg.installing))
+  watchInstall(reg.installing)
   await navigator.serviceWorker.ready
-  offlineReady=true;installInfo()
+  offlineReady=true
+  checkWaiting()
+  showInstalled(reg)
+  let checked=Date.now()
+  const check=()=>{
+   checkWaiting()
+   if(!document.hidden&&navigator.onLine&&!reg.installing&&!reg.waiting&&Date.now()-checked>=60000){
+    checked=Date.now()
+    reg.update().catch(()=>{})
+   }
+  }
+  window.addEventListener('online',check)
+  document.addEventListener('visibilitychange',check)
+  setInterval(check,60*60*1000)
  }).catch(()=>installInfo())
 }
 
@@ -790,5 +910,6 @@ try{
  warn('Хранилище недоступно или повреждено. Изменения не будут сохранены. Проверьте настройки браузера.')
 }
 render(habits.length?'home':'catalog')
+guide()
 document.addEventListener('visibilitychange',tick)
 window.addEventListener('pageshow',tick)
