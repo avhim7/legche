@@ -143,6 +143,8 @@ const styles=n=>`--a:${themes[n][0]};--tone:${themes[n][1]}`
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const pad=n=>String(n).padStart(2,'0')
 const localInput=t=>{const d=new Date(t);return new Date(t-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+const localDay=t=>localInput(t).slice(0,10)
+const monthIndex=key=>Number(key.slice(0,4))*12+Number(key.slice(5,7))-1
 const date=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
 const days=n=>n+' '+(n%100>=11&&n%100<=14?'дней':['дней','день','дня','дня','дня'][n%10]||'дней')
 const DAY=86400000
@@ -265,11 +267,12 @@ function updateRewards(now){
 function render(next=page){
  if(next!==page)main.scrollTop=0
  page=next
- $('nav').hidden=page==='detail'
- $('nav').style.display=page==='detail'?'none':'flex'
+ $('nav').hidden=page==='detail'||page==='calendar'
+ $('nav').style.display=$('nav').hidden?'none':'flex'
  $('nav').innerHTML=Object.entries(tabs).map(([id,title])=>`<button data-act="${id}" class="${page===id?'honey':''}"><span>${icon(id)}</span>${title}</button>`).join('')
  if(page==='catalog')library()
  else if(page==='detail')detail()
+ else if(page==='calendar')habitCalendar()
  else if(page==='clock')historyPage()
  else if(page==='star')collection()
  else home()
@@ -309,7 +312,7 @@ function historyPage(){
 }
 function detail(){
  const h=habits[current]
- main.innerHTML=`<section data-time="${current}" style="${styles(h.t)}"><div class="top">${circle('back','back','Назад')}<h1>${esc(h.name)}</h1>${circle('more','more','Настройки')}</div>
+ main.innerHTML=`<section data-time="${current}" style="${styles(h.t)}"><div class="top habitTop">${circle('back','back','Назад')}<h1>${esc(h.name)}</h1>${circle('calendar','calendar','Календарь')}${circle('more','more','Настройки')}</div>
  <div class="center goal"></div><div class="center nextGoal"></div>${ring(h,true)}
  ${h.petName?`<div class="petName">${esc(h.petName)}</div>`:''}
  <div class="counter center">${['Дни','Часы','Мин','Сек'].map(u=>'<span><b></b><small>'+u+'</small></span>').join('<i>:</i>')}</div>
@@ -327,6 +330,10 @@ function tick(){
  let wait=1000
  const now=Date.now()
  updateRewards(now)
+ if(page==='calendar'&&(calendarToday!==localDay(now)||calendarOffset!==new Date(now).getTimezoneOffset())){
+  if(calendarDay===calendarToday)calendarDay=localDay(now)
+  habitCalendar()
+ }
  if(page==='star'&&habits.length){
   const h=habits[current]
   if(+$('.collection').dataset.tier!==earned(h,now))collection()
@@ -396,11 +403,89 @@ function setTime(t){
  $('#when span').textContent=t==null?'Сейчас':date(t)
 }
 function getTime(){return picked??Date.now()}
+const monthNames=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+function monthGrid(index,min,max,cell){
+ const year=Math.floor(index/12),month=index%12
+ const first=(new Date(year,month,1).getDay()+6)%7,count=new Date(year,month+1,0).getDate()
+ function nav(n,label,disabled){
+  return `<button type="button" data-shift="${n}" aria-label="${label}" ${disabled?'disabled':''}>${icon('back',19)}</button>`
+ }
+ return `<div class="month">${nav(-12,'Предыдущий год',year<=Math.floor(min/12))}${nav(-1,'Предыдущий месяц',index<=min)}<b aria-live="polite">${monthNames[month]} ${year}</b>${nav(1,'Следующий месяц',index>=max)}${nav(12,'Следующий год',year>=Math.floor(max/12))}</div>
+  <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(n=>'<small>'+n+'</small>').join('')}${'<span></span>'.repeat(first)}${Array.from({length:count},(_,i)=>cell(year+'-'+pad(month+1)+'-'+pad(i+1),i+1)).join('')}</div>`
+}
+// Local dates group journal entries. Durations and rewards still use elapsed milliseconds.
+let calendarDay,calendarToday,calendarOffset
+function habitCalendar(){
+ const h=habits[current],now=Date.now()
+ calendarToday=localDay(now)
+ calendarOffset=new Date(now).getTimezoneOffset()
+ const start=localDay(h.starts[0].at)
+ const first=start>calendarToday?calendarToday:start
+ if(calendarDay<first)calendarDay=first
+ if(calendarDay>calendarToday)calendarDay=calendarToday
+ const byDay=new Map()
+ for(const event of entries(h,current)){
+  const key=localDay(event.at)
+  if(!byDay.has(key))byDay.set(key,[])
+  byDay.get(key).push(event)
+ }
+ const min=monthIndex(first),max=monthIndex(calendarToday)
+ main.innerHTML=`<section class="journal" style="${styles(h.t)}">
+  <div class="top">${circle('toDetail','back','К привычке')}<h1>Календарь</h1>${cat(h.k,h.breed,stage(stats(h,now).elapsed))}</div>
+  <div class="bar journalHead"><h2>${esc(h.name)}</h2><button class="pill" id="toToday">Сегодня</button></div>
+  <div class="monthPanel"><div id="journalGrid"></div>
+   <div class="dayKey"><span>Без рецидива</span><span>Рецидив</span><span>Комментарий</span></div>
+  </div>
+  <div id="dayInfo" aria-live="polite"></div>
+ </section>`
+ const grid=$('#journalGrid')
+ function select(key){
+  calendarDay=key
+  grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+  grid.querySelector(`[data-day="${key}"]`).setAttribute('aria-pressed','true')
+  const list=byDay.get(key)||[]
+  const title=new Date(key+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'})
+  const count=list.filter(e=>e.sym==='reset').length
+  const status=count?'Рецидивов за день · '+count:key===calendarToday?'День продолжается':'Без рецидива'
+  $('#dayInfo').innerHTML=`<div class="bar"><h2>${title}</h2><button class="link row" data-act="dayNote">${icon('plus',17)}Комментарий</button></div>
+   <p class="dayStatus">${status}</p>${notes(list)}`
+ }
+ function draw(){
+  const index=monthIndex(calendarDay)
+  let resetDays=0
+  const cells=monthGrid(index,min,max,(key,d)=>{
+   const today=key===calendarToday,disabled=key<first||key>calendarToday
+   const list=byDay.get(key)||[]
+   const reset=list.some(e=>e.sym==='reset'),comment=list.some(e=>e.text)
+   if(reset)resetDays++
+   const state=disabled?'':reset?'relapse':today?'':'clearDay'
+   const label=key<first?'До начала':key>calendarToday?'Будущий день':reset?'Рецидив':today?'День продолжается':'Без рецидива'
+   return `<button data-day="${key}" aria-pressed="false" class="${state} ${comment?'withNote':''}"
+    aria-label="${d}, ${label}${comment?', есть комментарий':''}" ${today?'aria-current="date"':''} ${disabled?'disabled':''}>${d}</button>`
+  })
+  grid.innerHTML=cells+`<p class="monthTotal">Дней с рецидивом за месяц · <b>${resetDays}</b></p>`
+  select(calendarDay)
+ }
+ grid.onclick=e=>{
+  const button=e.target.closest('button')
+  if(!button||button.disabled)return
+  if(button.dataset.day){select(button.dataset.day);return}
+  const shift=Number(button.dataset.shift)
+  const next=Math.max(min,Math.min(max,monthIndex(calendarDay)+shift))
+  const year=Math.floor(next/12),month=next%12
+  const day=Math.min(Number(calendarDay.slice(-2)),new Date(year,month+1,0).getDate())
+  const key=year+'-'+pad(month+1)+'-'+pad(day)
+  calendarDay=key<first?first:key>calendarToday?calendarToday:key
+  draw()
+  if(!e.detail)(grid.querySelector(`[data-shift="${shift}"]:enabled`)||grid.querySelector('[aria-pressed=true]')).focus()
+ }
+ $('#toToday').onclick=()=>{calendarDay=calendarToday;draw()}
+ draw()
+}
 function openDate(){
  const original=getTime(),initial=new Date(original)
- let selected=localInput(original).slice(0,10)
+ let selected=localDay(original)
  let year=initial.getFullYear(),month=initial.getMonth()
- const monthNames=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
  function stepper(id,value,label){
   return `<div class="timeGroup"><button type="button" data-step="-1" aria-label="Уменьшить ${label}">−</button><input id="${id}" aria-label="${label}" inputmode="numeric" maxlength="2" value="${pad(value)}" autocomplete="off"><button type="button" data-step="1" aria-label="Увеличить ${label}">+</button></div>`
  }
@@ -414,17 +499,9 @@ function openDate(){
  const error=$('#timeError')
  function draw(){
   $('#calendar .action').textContent='Готово · '+new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})
-  const today=localInput(Date.now()).slice(0,10)
-  const first=(new Date(year,month,1).getDay()+6)%7,count=new Date(year,month+1,0).getDate()
-  function nav(n,label,disabled){
-   return `<button type="button" data-shift="${n}" aria-label="${label}" ${disabled?'disabled':''}>${icon('back',19)}</button>`
-  }
-  const index=year*12+month,max=new Date().getFullYear()*12+new Date().getMonth()
-  $('#dates').innerHTML=`<div class="month">${nav(-12,'Предыдущий год',year<=1900)}${nav(-1,'Предыдущий месяц',index<=1900*12)}<b>${monthNames[month]} ${year}</b>${nav(1,'Следующий месяц',index>=max)}${nav(12,'Следующий год',year>=new Date().getFullYear())}</div>
-   <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(n=>'<small>'+n+'</small>').join('')}${'<span></span>'.repeat(first)}${Array.from({length:count},(_,i)=>{
-    const key=year+'-'+pad(month+1)+'-'+pad(i+1)
-    return `<button type="button" data-date="${key}" aria-label="${i+1} ${monthNames[month]} ${year}" aria-pressed="${key===selected}" class="${key===today?'today':''}" ${key>today?'disabled':''}>${i+1}</button>`
-   }).join('')}</div>`
+  const today=localDay(Date.now()),index=year*12+month,max=monthIndex(today)
+  $('#dates').innerHTML=monthGrid(index,1900*12,max,(key,day)=>
+   `<button type="button" data-date="${key}" aria-label="${day} ${monthNames[month]} ${year}" aria-pressed="${key===selected}" class="${key===today?'today':''}" ${key>today?'disabled':''}>${day}</button>`)
   picker.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>{
    const next=Math.min(max,index+Number(b.dataset.shift))
    month=next%12;year=Math.floor(next/12);draw()
@@ -577,16 +654,22 @@ function celebrate(box,h,elapsed,target,level){
  const text=nextReward&&(!newWin||levels[level]>=reached)?titles[level]+' · '+days(levels[level]):days(reached)+' вместе!'
  delight(box.querySelector('.big'),text,true)
 }
-function journal(reset){
+function journal(reset,day){
  const h=habits[current]
  form(reset?'Отметить рецидив?':'Комментарий',
- (reset?'<p>Начнётся попытка №'+(h.starts.length+1)+'. Рекорд, награды и история сохранятся.</p>'+timeField('Когда это произошло?'):'')+
+ (reset?'<p>Начнётся попытка №'+(h.starts.length+1)+'. Рекорд, награды и история сохранятся.</p>'+timeField('Когда это произошло?'):day?timeField('Дата и время комментария'):'')+
  '<label for="note">Комментарий'+(reset?' (по желанию)':'')+'</label><textarea id="note" rows="3" maxlength="600" placeholder="Что хочется запомнить?" '+(reset?'':'required')+'></textarea>',
  reset?'Начать новую попытку':'Добавить комментарий',()=>{
   const text=$('#note').value.trim()
   if(!reset){
    if(!text)return 'Введите комментарий'
-   h.notes.push({at:Date.now(),text})
+   const at=day?getTime():Date.now()
+   if(day){
+    if(!Number.isFinite(at)||at>Date.now())return 'Дата не может быть в будущем'
+    if(at<h.starts[0].at)return 'Дата раньше начала привычки'
+    calendarDay=localDay(at)
+   }
+   h.notes.push({at,text})
   }else{
    const at=getTime()
    if(!Number.isFinite(at)||at>Date.now())return 'Дата не может быть в будущем'
@@ -596,6 +679,7 @@ function journal(reset){
  })
  modal.style.cssText=styles(h.t)
  if(reset)setTime(null)
+ if(day)setTime(day===localDay(Date.now())?null:Math.max(h.starts[0].at,new Date(day+'T12:00').getTime()))
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
@@ -615,6 +699,9 @@ document.addEventListener('click',e=>{
   }
   case 'open':current=+id;returnTo=page;render('detail');storageInfo(true);break
   case 'back':render(returnTo);break
+  case 'calendar':calendarDay=localDay(Date.now());render('calendar');break
+  case 'toDetail':render('detail');break
+  case 'dayNote':journal(false,calendarDay);break
   case 'filter':category=+id;$('.scroller .active').classList.remove('active');b.classList.add('active');tiles();break
   case 'close':modal.close();break
   case 'date':openDate();break
